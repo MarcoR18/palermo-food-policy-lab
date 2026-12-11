@@ -1,0 +1,31 @@
+# Map raw ISTAT census-section variables -> schemas/istat_population_by_zone.schema.json fields.
+# ALWAYS check against the official "tracciato record" shipped with the ISTAT download:
+# variable codes changed between 2011 and the permanent census (2021/2023).
+# Source page: https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/
+
+"2021":
+  id_field: "SEZ21_ID"        # TODO verify name in the 2021 basi territoriali shapefile/CSV
+  fields:
+    pop_total: "TODO"         # fill from tracciato record 2021
+    pop_male: "TODO"
+    pop_female: "TODO"
+    pop_age_0_14: ["TODO"]    # list = sum of several age-class columns
+    pop_age_15_64: ["TODO"]
+    pop_age_65_plus: ["TODO"]
+    pop_age_75_plus: ["TODO"]
+    pop_foreign: "TODO"
+    households: "TODO"
+    occupied_dwellings: "TODO"
+
+"2011":                       # for change analysis only; codes believed correct, still verify
+  id_field: "SEZ2011"
+  fields:
+    pop_total: "P1"
+    pop_male: "P2"
+    pop_female: "P3"
+    pop_age_0_14: ["P14", "P15", "P16"]
+    pop_age_15_64: ["P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24", "P25", "P26"]
+    pop_age_65_plus: ["P27", "P28", "P29"]
+    pop_age_75_plus: ["P29"]
+    pop_foreign: "ST1"
+    households: "PF1"

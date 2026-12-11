@@ -1,0 +1,22 @@
+# Core geo pipeline
+geopandas>=1.0
+pyogrio>=0.9
+shapely>=2.0
+pandas>=2.2
+requests>=2.32
+pyyaml>=6.0
+
+# Analysis (next steps: walking network, accessibility)
+osmnx>=2.0
+networkx>=3.3
+matplotlib>=3.9
+
+# RAG (next steps)
+pypdf>=5.0
+sentence-transformers>=3.0
+rank-bm25>=0.2
+
+# Dev
+pytest>=8.0
+ruff>=0.6
+jupyterlab>=4.2

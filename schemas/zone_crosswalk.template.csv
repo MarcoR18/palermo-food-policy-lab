@@ -1,0 +1,2 @@
+sez_id,pro_com_t,quartiere_id,quartiere_name,circoscrizione_id,circoscrizione_name,assignment_method,overlap_share
+0820530000001,082053,Q01,,C1,,centroid_in_polygon,1.0

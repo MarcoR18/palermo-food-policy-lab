@@ -1,0 +1,43 @@
+# OSM tag -> food-access category mapping used by scripts/download_osm_food_retail.py
+# Categories are designed for food-access analysis (not a generic POI dump).
+# Edit freely; every change should be recorded in docs/decisions.md.
+
+study_area:
+  name: "Palermo"
+  istat_code: "082053"        # PRO_COM_T for Comune di Palermo
+  osm_admin_level: "8"        # municipality level in Italy
+
+overpass:
+  endpoint: "https://overpass-api.de/api/interpreter"
+  fallback_endpoints:
+    - "https://overpass.kumi.systems/api/interpreter"
+  timeout_s: 180
+
+# key -> value -> category
+categories:
+  shop:
+    supermarket: full_service_grocery      # incl. discounters (Lidl, Eurospin, MD...)
+    convenience: small_grocery             # alimentari, minimarket
+    general: small_grocery
+    food: small_grocery
+    deli: small_grocery                    # salumerie / gastronomie
+    greengrocer: fresh_produce             # fruttivendoli
+    farm: fresh_produce
+    butcher: fresh_protein                 # macellerie
+    seafood: fresh_protein                 # pescherie
+    cheese: fresh_protein
+    dairy: fresh_protein
+    bakery: bakery                         # panifici
+    pastry: bakery
+    health_food: specialty
+    organic: specialty
+    frozen_food: specialty
+  amenity:
+    marketplace: market                    # mercati storici e rionali (Ballarò, Capo, Vucciria...)
+
+# Categories considered "healthy fresh food" in the accessibility index
+healthy_fresh_categories:
+  - full_service_grocery
+  - fresh_produce
+  - fresh_protein
+  - market
