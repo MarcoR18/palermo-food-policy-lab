@@ -159,7 +159,8 @@ AI coding assistant. To be transparent about who did what:
   files, under the author's direction. Commits authored by `Claude` in the git history
   are this code.
 - **Documentation** (this README, `docs/`, `eval/README.md`, the evaluation questions in
-  `eval/rag_eval_set.template.csv`): drafted with Claude and reviewed by the author.
+  `eval/rag_eval_set.template.csv`) and the list of policy documents in
+  `data/raw/docs/corpus_manifest.csv`: drafted with Claude and reviewed by the author.
 
 ## Licences
 
