@@ -45,3 +45,20 @@ never from memory. Copy to `rag_eval_set.csv` and fill it in.
 
 **Limits:** 44 items give wide confidence intervals (±~15 pp on a proportion); report
 bootstrap 95% CIs and avoid conclusions on per-city cells with n < 8.
+
+## Baseline results (extractive backend, hybrid retrieval, 44 items)
+
+`rag_eval_set.csv` was drafted with Claude from the corpus and reviewed item by item by the
+author. No threshold or parameter was tuned on it.
+
+| metric | value | 95% CI |
+|---|---|---|
+| Recall@5 (right page in the top 5) | 26/36 (0.72) | 0.58–0.86 |
+| Recall@10 | 30/36 (0.83) | 0.69–0.94 |
+| Right page cited at least once | 25/36 (0.69) | 0.53–0.83 |
+| All gold numbers present in the answer | 4/22 (0.18) | 0.05–0.36 |
+| Abstains on unanswerable questions | 2/8 (0.25) | 0.00–0.63 |
+
+Both abstentions come from the out-of-scope city rule, so the system does not yet recognise
+on its own when the corpus lacks an answer. The extractive backend copies sentences rather
+than composing answers, which explains the low number match.
