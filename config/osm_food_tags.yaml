@@ -9,8 +9,12 @@ study_area:
 
 overpass:
   endpoint: "https://overpass-api.de/api/interpreter"
+  # Public mirrors tried in order when the main instance fails (502/504/429 are common).
+  # Override from the command line with --endpoint URL.
   fallback_endpoints:
+    - "https://overpass.private.coffee/api/interpreter"
     - "https://overpass.kumi.systems/api/interpreter"
+    - "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
   timeout_s: 180
 
 # key -> value -> category

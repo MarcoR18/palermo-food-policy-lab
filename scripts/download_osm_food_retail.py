@@ -34,12 +34,14 @@ def main() -> int:
     ap.add_argument("--out", default=ROOT / "data" / "raw" / "osm", type=Path)
     ap.add_argument("--no-clip", action="store_true", help="Do not clip points to the boundary")
     ap.add_argument("--print-query", action="store_true", help="Print the Overpass query and exit")
+    ap.add_argument("--endpoint", help="Overpass URL to try first, e.g. "
+                    "https://overpass.private.coffee/api/interpreter (others stay as fallback)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")
-    cfg = OsmConfig.from_yaml(args.config)
+    cfg = OsmConfig.from_yaml(args.config).with_endpoint(args.endpoint)
 
     if args.print_query:
         print(build_poi_query(cfg))

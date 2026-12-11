@@ -23,6 +23,7 @@ import geopandas as gpd  # noqa: E402
 
 from pfpl.access import AccessConfig  # noqa: E402
 from pfpl.network import download_walk_network  # noqa: E402
+from pfpl.osm import OsmConfig  # noqa: E402
 
 
 def main() -> int:
@@ -34,12 +35,16 @@ def main() -> int:
     ap.add_argument("--out", type=Path,
                     default=ROOT / "data" / "raw" / "osm" / "palermo_walk_network.graphml")
     ap.add_argument("--buffer-m", type=float, default=None)
+    ap.add_argument("--osm-config", type=Path, default=ROOT / "config" / "osm_food_tags.yaml",
+                    help="read the Overpass endpoint list from here")
+    ap.add_argument("--endpoint", help="Overpass URL to try first (others stay as fallback)")
     a = ap.parse_args()
 
     cfg = AccessConfig.from_yaml(a.config)
+    endpoints = OsmConfig.from_yaml(a.osm_config).with_endpoint(a.endpoint).endpoints
     meta = download_walk_network(gpd.read_file(a.boundary), a.out, cfg.crs_metric,
                                  a.buffer_m if a.buffer_m is not None else cfg.network_buffer_m,
-                                 cfg.network_type)
+                                 cfg.network_type, endpoints=endpoints)
     print(json.dumps(meta, indent=2))
     return 0
 
