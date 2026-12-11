@@ -1,0 +1,11 @@
+# data: keep folder structure and small templates, not downloads
+data/**/*
+!data/**/
+!data/**/.gitkeep
+!data/raw/docs/corpus_manifest*.csv
+__pycache__/
+*.egg-info/
+.venv/
+.ipynb_checkpoints/
+.pytest_cache/
+.env

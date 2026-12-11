@@ -1,0 +1,37 @@
+{
+  "name": "istat_population_by_zone",
+  "title": "Resident population by zone (ISTAT census sections and Palermo sub-municipal zones)",
+  "description": "Long-format-friendly wide table: one row per (zone_level, zone_id, ref_year). Census sections (sezioni di censimento) are the atomic unit; quartieri/circoscrizioni are obtained by aggregation through the crosswalk table. Source: ISTAT 'Basi territoriali e variabili censuarie' (Censimento permanente 2021/2023, CC BY 4.0). Map raw ISTAT codes to these fields in config/istat_variable_map.yaml after checking the official tracciato record.",
+  "primaryKey": ["zone_level", "zone_id", "ref_year"],
+  "missingValues": ["", "NA"],
+  "fields": [
+    {"name": "zone_level", "type": "string", "constraints": {"required": true, "enum": ["sezione", "quartiere", "circoscrizione", "comune"]}, "description": "Spatial level of the row"},
+    {"name": "zone_id", "type": "string", "constraints": {"required": true}, "description": "sezione: ISTAT SEZ code as string (keep leading zeros); quartiere/circoscrizione: municipal code from Comune di Palermo open data; comune: PRO_COM_T"},
+    {"name": "zone_name", "type": "string", "description": "Human readable name (null for sezioni)"},
+    {"name": "pro_com_t", "type": "string", "constraints": {"required": true, "pattern": "^\\d{6}$"}, "description": "ISTAT municipality code, 082053 for Palermo"},
+    {"name": "ref_year", "type": "integer", "constraints": {"required": true, "minimum": 2011}, "description": "Census reference year (2021 or 2023 for permanent census; 2011 only for comparisons)"},
+    {"name": "section_type", "type": "string", "constraints": {"enum": ["ordinary", "fictitious_homeless", "fictitious_disputed"]}, "description": "ISTAT fictitious sections 888888x (homeless) and 999999x (disputed areas) must be excluded from spatial analysis"},
+    {"name": "pop_total", "type": "integer", "constraints": {"required": true, "minimum": 0}, "description": "Resident population, total"},
+    {"name": "pop_male", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "pop_female", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "pop_age_0_14", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "pop_age_15_64", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "pop_age_65_plus", "type": "integer", "constraints": {"minimum": 0}, "description": "Key vulnerable group for walking-distance food access"},
+    {"name": "pop_age_75_plus", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "pop_foreign", "type": "integer", "constraints": {"minimum": 0}, "description": "Residents with foreign citizenship"},
+    {"name": "households", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "occupied_dwellings", "type": "integer", "constraints": {"minimum": 0}},
+    {"name": "area_km2", "type": "number", "constraints": {"minimum": 0}, "description": "Computed in EPSG:32633 from the zone geometry"},
+    {"name": "pop_density_km2", "type": "number", "constraints": {"minimum": 0}},
+    {"name": "source_dataset", "type": "string", "constraints": {"required": true}, "description": "e.g. 'ISTAT sezioni censimento 2021, R19_indicatori' or 'aggregated from sezione'"},
+    {"name": "source_url", "type": "string", "format": "uri"},
+    {"name": "notes", "type": "string"}
+  ],
+  "x-validation-rules": [
+    "pop_male + pop_female == pop_total (tolerance 0; flag otherwise)",
+    "pop_age_0_14 + pop_age_15_64 + pop_age_65_plus == pop_total",
+    "pop_age_75_plus <= pop_age_65_plus",
+    "sum(pop_total) over sezioni of a quartiere == pop_total of that quartiere (after crosswalk)",
+    "sum(pop_total) over ordinary sezioni ≈ comune total (report the gap: fictitious sections)"
+  ]
+}
