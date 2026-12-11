@@ -18,3 +18,12 @@
 | 14 | Low access = > 1 km to healthy/fresh food (500 m reported for 65+) | common walking thresholds in food-access literature; sensitivity 300-1500 m always reported |
 | 15 | "Potential food desert" = low access AND top-quartile 65+ share | income is not available by section; label kept cautious |
 | 16 | Distances censored at 3 km, censored share reported | keeps Dijkstra local; makes truncation visible instead of silent |
+| 17 | Corpus = official municipal/MUFPP/FAO sources, listed in a versioned manifest with sha256; PDFs not committed | public, reproducible, no redistribution issues (FAO is NC-SA) |
+| 18 | Chunks never cross a PDF page; citation = `doc_id p.N` (1-based PDF page) | citations verifiable by opening one page; page-level eval metrics |
+| 19 | Hybrid retrieval BM25 + `multilingual-e5-small`, fused with RRF | BM25 catches exact terms (delibera numbers, TARI), embeddings catch paraphrase and IT/EN; RRF needs no score calibration |
+| 20 | City routing with per-city quota for comparisons | without it, the richest city (Milano) crowds out the others in the context |
+| 21 | Default generator is extractive; LLM optional and local (Ollama) | free, offline, no hallucination baseline; LLM gain is then measurable against it |
+| 22 | Rule-based scope guard for out-of-corpus places, reported apart | cheap and reliable, but must not inflate the model's abstention metric |
+| 23 | Gold candidates found with BM25 + regex, not with the hybrid retriever | limits the bias of building the gold set with the system under test |
+| 24 | MUFPP matrix = similarity screening + human review, agreement reported (kappa) | similarity ≠ policy adoption; only reviewed cells are findings |
+| 25 | MUFPP indicator titles copied verbatim from the official site; Italian search terms kept in a separate field | official wording stays traceable; search aids are clearly ours |

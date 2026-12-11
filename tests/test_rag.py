@@ -1,0 +1,310 @@
+"""Offline tests for the food-policy RAG (no model download, no network)."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+pytest.importorskip("rank_bm25")
+
+from pfpl.rag import evaluate as E  # noqa: E402
+from pfpl.rag.generate import (  # noqa: E402
+    NOT_IN_CORPUS,
+    answer_question,
+    extractive_answer,
+    parse_citations,
+)
+from pfpl.rag.mufpp import build_matrix, cohen_kappa, coverage, score_human  # noqa: E402
+from pfpl.rag.pipeline import load_config  # noqa: E402
+from pfpl.rag.retrieval import HybridIndex, analyse_query, rrf  # noqa: E402
+from pfpl.rag.text import Page, chunk_pages, extract_html_text, tokenize  # noqa: E402
+from pfpl.validate import validate_manifest  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeEmbedder:
+    """Deterministic bag-of-words hashing embedder (cosine ~ lexical overlap)."""
+
+    dim = 256
+
+    def encode(self, texts, is_query=False):
+        out = np.zeros((len(texts), self.dim), dtype=np.float32)
+        for i, t in enumerate(texts):
+            for tok in tokenize(t):
+                out[i, int(hashlib.md5(tok.encode()).hexdigest(), 16) % self.dim] += 1
+        n = np.linalg.norm(out, axis=1, keepdims=True)
+        return out / np.where(n == 0, 1, n)
+
+
+PAGES = [
+    Page(
+        "MI_001",
+        "Milano",
+        "Linee di indirizzo Food Policy",
+        1,
+        "La Food Policy di Milano individua cinque priorità. Garantire cibo sano e acqua "
+        "potabile a tutti. Promuovere la sostenibilità del sistema alimentare.",
+    ),
+    Page(
+        "MI_001",
+        "Milano",
+        "Linee di indirizzo Food Policy",
+        2,
+        "Gli hub di quartiere contro lo spreco alimentare recuperano le eccedenze dei "
+        "supermercati e le redistribuiscono alle famiglie in difficoltà.",
+    ),
+    Page(
+        "RM_001",
+        "Roma",
+        "Deliberazione AC 38/2021",
+        1,
+        "Roma Capitale istituisce il Consiglio del Cibo, organo consultivo che definisce e "
+        "monitora la food policy della città con le realtà del territorio.",
+    ),
+    Page(
+        "RM_001",
+        "Roma",
+        "Deliberazione AC 38/2021",
+        3,
+        "I mercati rionali saranno valorizzati favorendo il rientro dei produttori agricoli "
+        "diretti dell'Agro Romano.",
+    ),
+    Page(
+        "MUFPP_001",
+        "MUFPP",
+        "Milan Urban Food Policy Pact",
+        1,
+        "The Pact includes a Framework for Action with 37 recommended actions in six "
+        "categories, signed in Milan on 15 October 2015.",
+    ),
+]
+
+
+@pytest.fixture(scope="module")
+def cfg():
+    return load_config()
+
+
+@pytest.fixture(scope="module")
+def index():
+    chunks = chunk_pages(PAGES, max_words=40, overlap_words=10, min_words=5)
+    emb = FakeEmbedder()
+    return HybridIndex(chunks, HybridIndex.embed_chunks(chunks, emb), emb)
+
+
+# ------------------------------------------------------------------ text
+
+
+def test_tokenize_accents_stopwords_stemming():
+    toks = tokenize("La città e i Mercati rionali; il mercato")
+    assert "citta" in toks and "la" not in toks
+    assert tokenize("mercati") == tokenize("mercato")
+
+
+def test_chunks_never_cross_pages_and_overlap():
+    long = Page("X_001", "Milano", "t", 4, " ".join(f"w{i}" for i in range(500)))
+    ch = chunk_pages([long, PAGES[0]], max_words=180, overlap_words=40, min_words=25)
+    assert {c.page for c in ch if c.doc_id == "X_001"} == {4}
+    x = [c for c in ch if c.doc_id == "X_001"]
+    assert x[0].text.split()[-40:] == x[1].text.split()[:40]  # overlap
+    assert all(len(c.text.split()) <= 180 + 65 for c in x)  # tail merge bound
+    assert " ".join(c.text for c in x).split()[-1] == "w499"  # nothing lost
+    assert len({c.chunk_id for c in ch}) == len(ch)
+
+
+def test_chunk_overlap_validation():
+    with pytest.raises(ValueError):
+        chunk_pages(PAGES, max_words=10, overlap_words=10)
+
+
+def test_html_extraction_skips_scripts(tmp_path):
+    p = tmp_path / "x.html"
+    p.write_text(
+        "<html><script>var a=1</script><main><h1>Consiglio del cibo</h1>"
+        "<p>Istituito con delibera n. 38</p></main><footer>cookie</footer></html>",
+        encoding="utf-8",
+    )
+    t = extract_html_text(p)
+    assert "Consiglio del cibo" in t and "delibera n. 38" in t
+    assert "var a" not in t and "cookie" not in t
+
+
+# ------------------------------------------------------------------ query analysis / retrieval
+
+
+def test_analyse_query(cfg):
+    def a(q):
+        return analyse_query(q, cfg["city_aliases"], cfg["out_of_scope_places"])
+
+    assert a("Confronta Milano e Roma").cities == ["Milano", "Roma"]
+    i = a("Quante categorie ha il Milan Urban Food Policy Pact?")
+    assert i.mentions_mufpp and i.cities == []
+    assert a("Qual è il budget della food policy di Palermo?").out_of_scope == ["palermo"]
+    assert a("Consiglio del Cibo di Roma Capitale").cities == ["Roma"]
+
+
+def test_rrf_prefers_items_ranked_high_in_both():
+    s = rrf([[1, 2, 3], [2, 1, 4]], k=60)
+    assert max(s, key=s.get) in (1, 2) and s[4] < s[2]
+
+
+def test_city_filter_and_quota(index, cfg):
+    info = analyse_query("mercati rionali a Roma", cfg["city_aliases"], cfg["out_of_scope_places"])
+    hits = index.search_routed("mercati rionali a Roma", info, top_k=3)
+    assert hits and all(h.chunk.city == "Roma" for h in hits)
+    assert hits[0].chunk.page == 3
+    info2 = analyse_query(
+        "Confronta Milano e Roma sul cibo", cfg["city_aliases"], cfg["out_of_scope_places"]
+    )
+    hits2 = index.search_routed("governance del cibo Milano Roma", info2, top_k=4)
+    assert {h.chunk.city for h in hits2} == {"Milano", "Roma"}
+
+
+def test_bm25_only_mode_without_embeddings():
+    chunks = chunk_pages(PAGES, 40, 10, 5)
+    idx = HybridIndex(chunks, None, None)
+    hits = idx.search("hub spreco eccedenze", top_k=2)
+    assert hits[0].chunk.doc_id == "MI_001" and hits[0].chunk.page == 2
+    assert math.isnan(hits[0].dense)
+
+
+def test_index_save_load_roundtrip(index, tmp_path):
+    index.save(tmp_path)
+    idx2 = HybridIndex.load(tmp_path, FakeEmbedder())
+    assert len(idx2.chunks) == len(index.chunks)
+    assert idx2.search("Consiglio del Cibo", 1)[0].chunk.doc_id == "RM_001"
+
+
+# ------------------------------------------------------------------ generation
+
+
+def test_extractive_answer_cites_pages(index):
+    hits = index.search("Che cosa fanno gli hub di quartiere contro lo spreco?", 3)
+    a = extractive_answer(
+        "Che cosa fanno gli hub di quartiere contro lo spreco?", hits, abstain_min_dense=0.0
+    )
+    assert not a.abstained and "MI_001 p.2" in a.citations
+
+
+def test_extractive_abstains_on_low_similarity(index):
+    hits = index.search("prezzo del biglietto dello stadio", 3)
+    a = extractive_answer("prezzo del biglietto dello stadio", hits, abstain_min_dense=0.99)
+    assert a.abstained and a.answer == NOT_IN_CORPUS
+
+
+def test_scope_guard(index, cfg):
+    q = "Qual è il budget annuale della food policy del Comune di Palermo?"
+    info = analyse_query(q, cfg["city_aliases"], cfg["out_of_scope_places"])
+    a = answer_question(q, index, cfg, info, "extractive")
+    assert a.abstained and a.abstain_reason == "scope_guard"
+
+
+def test_parse_citations_drops_invalid(index):
+    hits = index.search("Consiglio del Cibo", 2)
+    cites, invalid = parse_citations("Il Consiglio esiste [1]. Altro [7].", hits, n_ctx=2)
+    assert cites == [hits[0].cite] and invalid == 1
+
+
+# ------------------------------------------------------------------ evaluation
+
+
+def test_gold_parsing_and_metrics():
+    row = pd.Series({"source_doc_id": "RM_001", "source_page": "3;4", "alt_sources": "RM_002:7"})
+    gold = E.parse_gold(row)
+    assert gold == [("RM_001", 3), ("RM_001", 4), ("RM_002", 7)]
+    assert E.parse_gold(pd.Series({"source_doc_id": "TODO", "source_page": "TODO"})) == []
+    m = E.retrieval_metrics([("MI_001", 1), ("RM_001", 5), ("RM_002", 7)], gold)
+    assert m["recall@1"] == 0 and m["recall@3"] == 1 and m["mrr@10"] == pytest.approx(0.5)
+    c = E.citation_metrics(["RM_001 p.2", "MI_001 p.1"], gold)  # p.2 within ±1 of 3
+    assert c["citation_precision"] == 0.5 and c["citation_recall"] == 1.0
+
+
+def test_answer_proxies():
+    assert E.token_f1("Il Consiglio del Cibo [RM_001 p.1]", "Consiglio del Cibo") > 0.8
+    assert E.numbers_match("approvata nel 2021 con delibera 38", "delibera n. 38 del 2021") == 1.0
+    assert math.isnan(E.numbers_match("x", "nessun numero"))
+
+
+def test_bootstrap_ci_contains_mean():
+    x = np.array([0, 1] * 20, dtype=float)
+    lo, hi = E.bootstrap_ci(x)
+    assert lo < 0.5 < hi
+
+
+# ------------------------------------------------------------------ MUFPP matrix
+
+
+def test_mufpp_matrix_and_agreement(index):
+    ind = pd.DataFrame(
+        [
+            {
+                "id": 2,
+                "category": "Governance",
+                "actions": [2],
+                "title": "Presence of an active multi-stakeholder food policy and planning",
+                "search_it": "consiglio del cibo consulta",
+            },
+            {
+                "id": 44,
+                "category": "Food waste",
+                "actions": [37],
+                "title": "Total annual volume of surplus food recovered and redistributed",
+                "search_it": "eccedenze recuperate redistribuzione hub",
+            },
+        ]
+    )
+    m = build_matrix(index, ind, ["Milano", "Roma"], top_k=2, evidence_min=0.3, weak_min=0.1)
+    assert len(m) == 4 and set(m.status_auto) <= {"evidence", "weak", "none"}
+    roma_council = m[(m.city == "Roma") & (m.indicator_id == 2)].iloc[0]
+    assert roma_council.citations.startswith("RM_001 p.1")
+    assert set(coverage(m).city) == {"Milano", "Roma"}
+    m["status_human"] = ["no", "yes", "yes", "no"]
+    res = score_human(m)
+    assert res["n_reviewed"] == 4 and 0 <= res["accuracy_3class"] <= 1
+
+
+def test_cohen_kappa_perfect_and_chance():
+    assert cohen_kappa(list("aabb"), list("aabb")) == pytest.approx(1.0)
+    assert cohen_kappa(list("abab"), list("aabb")) == pytest.approx(0.0)
+
+
+# ------------------------------------------------------------------ repository files
+
+
+def test_manifest_valid_and_covers_eval_cities():
+    errs = validate_manifest(
+        ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv",
+        ROOT / "eval" / "rag_eval_set.template.csv",
+    )
+    assert errs == []
+
+
+def test_mufpp_indicators_complete():
+    import yaml
+
+    d = yaml.safe_load((ROOT / "config" / "mufpp_indicators.yaml").read_text(encoding="utf-8"))
+    ids = [i["id"] for i in d["indicators"]]
+    assert ids == list(range(1, 45))
+    assert {i["category"] for i in d["indicators"]} == {
+        "Governance",
+        "Sustainable diets and nutrition",
+        "Social and economic equity",
+        "Food production",
+        "Food supply and distribution",
+        "Food waste",
+    }
+
+
+def test_read_csv_any_handles_excel_semicolon_cp1252(tmp_path):
+    from pfpl.tables import read_csv_any
+
+    p = tmp_path / "x.csv"
+    p.write_bytes("qid;question\nQ001;Città e priorità\n".encode("cp1252"))
+    df = read_csv_any(p, dtype=str)
+    assert list(df.columns) == ["qid", "question"] and df.question[0] == "Città e priorità"

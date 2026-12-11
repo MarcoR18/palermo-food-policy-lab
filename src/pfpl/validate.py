@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from pfpl.tables import read_csv_any
+
 MUFPP_CATEGORIES = {
     "Governance",
     "Sustainable diets and nutrition",
@@ -28,7 +30,7 @@ UNANSWERABLE_REASONS = {"out_of_corpus_city", "out_of_time", "false_premise", "t
 
 
 def validate_eval_set(path: str | Path, strict: bool = False) -> list[str]:
-    df = pd.read_csv(path, dtype=str).fillna("")
+    df = read_csv_any(path, dtype=str).fillna("")
     errors: list[str] = []
 
     n = len(df)
@@ -76,6 +78,43 @@ def validate_eval_set(path: str | Path, strict: bool = False) -> list[str]:
             errors.append(f"source_passage > 60 words: {long_q}")
         if (df["reviewed"].str.lower() != "true").any():
             errors.append("not all items reviewed")
+    return errors
+
+
+MANIFEST_CITIES = CORPUS_CITIES | {"MUFPP"}
+
+
+def validate_manifest(path: str | Path, eval_path: str | Path | None = None) -> list[str]:
+    """Corpus manifest checks; with eval_path, every gold doc_id must exist in the manifest."""
+    m = pd.read_csv(path, dtype=str).fillna("")
+    errors: list[str] = []
+    for col in ("doc_id", "city", "title", "url", "local_path", "license"):
+        if col not in m:
+            return [f"missing column {col}"]
+        empty = m.loc[m[col] == "", "doc_id"].tolist()
+        if empty:
+            errors.append(f"{col} empty for {empty}")
+    if m.doc_id.duplicated().any():
+        errors.append(f"duplicate doc_id: {m.loc[m.doc_id.duplicated(), 'doc_id'].tolist()}")
+    bad = set(m.city) - MANIFEST_CITIES
+    if bad:
+        errors.append(f"unknown cities: {bad}")
+    if not m.url.str.startswith("https://").all():
+        errors.append("every url must start with https://")
+    if m.url.duplicated().any():
+        errors.append(f"duplicate url: {m.loc[m.url.duplicated(), 'doc_id'].tolist()}")
+    missing_city = CORPUS_CITIES - set(m.city)
+    if missing_city:
+        errors.append(f"no document for {missing_city}")
+    if eval_path is not None:
+        ev = read_csv_any(eval_path, dtype=str).fillna("")
+        ids = {d.strip() for cell in ev.source_doc_id for d in cell.split(";")
+               if d.strip() and not d.strip().startswith("TODO")}
+        alt = ev["alt_sources"] if "alt_sources" in ev else []
+        ids |= {a.split(":")[0].strip() for cell in alt for a in cell.split(";") if ":" in a}
+        unknown = sorted(ids - set(m.doc_id))
+        if unknown:
+            errors.append(f"eval set cites doc_id not in manifest: {unknown}")
     return errors
 
 

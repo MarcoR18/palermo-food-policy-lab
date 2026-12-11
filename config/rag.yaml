@@ -1,0 +1,52 @@
+# Parameters of the food-policy RAG (scripts/build_rag_index.py, ask.py, eval_rag.py,
+# build_mufpp_matrix.py). Changes that affect results go in docs/decisions.md.
+
+paths:
+  manifest: data/raw/docs/corpus_manifest.csv
+  out_dir: data/processed/rag            # pages.jsonl, chunks.jsonl, embeddings, reports
+
+corpus_cities: [Milano, Torino, Bari, Roma]
+city_aliases:                             # lower-case aliases used to detect cities in a question
+  Milano: [milano, milan, milanese]
+  Torino: [torino, turin, torinese]
+  Bari: [bari, barese]
+  Roma: [roma, rome, romano, capitolina, capitale]
+  MUFPP: [mufpp, milan urban food policy pact, patto di milano, milan pact, monitoring framework]
+# Cities that the corpus does not cover: a question about them is refused before retrieval
+# (scope guard). The eval report shows this rule separately from model abstentions.
+out_of_scope_places: [palermo, napoli, naples, firenze, florence, bologna, genova, venezia,
+                      catania, messina, cagliari, trento, bergamo, verona]
+
+chunking:
+  max_words: 180          # chunk size; chunks never cross a page, so citations are exact
+  overlap_words: 40
+  min_words: 25           # shorter tails are merged into the previous chunk of the same page
+
+retrieval:
+  embedding_model: intfloat/multilingual-e5-small   # 118M params, IT+EN, runs on CPU
+  query_prefix: "query: "                            # e5 convention
+  passage_prefix: "passage: "
+  batch_size: 32
+  k_bm25: 50              # candidates from each retriever before fusion
+  k_dense: 50
+  rrf_k: 60               # Reciprocal Rank Fusion constant
+  top_k: 8                # passages passed to the generator
+  city_filter: true       # restrict to the cities named in the question (+ MUFPP docs)
+  per_city_quota: true    # comparison questions: interleave results city by city
+
+generation:
+  backend: extractive     # extractive (no LLM, default) | ollama (local LLM)
+  ollama_url: http://localhost:11434
+  ollama_model: qwen2.5:7b-instruct
+  temperature: 0.0
+  max_context_passages: 6
+  # extractive backend: abstain when the best dense similarity is below this value.
+  # Provisional: calibrate with eval_rag.py --calibrate on the answerable/unanswerable items.
+  abstain_min_dense: 0.80
+
+mufpp_matrix:
+  top_k: 3
+  # dense cosine thresholds for the automatic screening label (provisional, calibrate on the
+  # human-labelled sample with build_mufpp_matrix.py --score-human)
+  evidence_min: 0.84
+  weak_min: 0.81

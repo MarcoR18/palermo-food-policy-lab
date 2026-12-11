@@ -1,0 +1,227 @@
+# The 44 indicators of the MUFPP Monitoring Framework (FAO, 2019; MUFPP doc MUFPP_003).
+# `title`: verbatim from milanurbanfoodpolicypact.org/framework-for-action/* (read 2026-12-11).
+# Indicator 36 is worded differently under actions 31 and 32; the action-32 wording is used.
+# `actions`: MUFPP recommended actions (1-37) that list the indicator.
+# `search_it`: Italian search aids written for this project (NOT official text); they only
+# help BM25 match Italian municipal documents. Review them before trusting matrix results.
+indicators:
+  - id: 1
+    category: Governance
+    actions: [1]
+    title: "Presence of an active municipal interdepartmental government body for advisory and decision making food policies and programmes"
+    search_it: "tavolo interassessorile, gruppo interdipartimentale, coordinamento tra assessorati, ufficio food policy"
+  - id: 2
+    category: Governance
+    actions: [2]
+    title: "Presence of an active multi-stakeholder food policy and planning structure"
+    search_it: "consiglio del cibo, food council, consulta, tavolo multi-attore, partecipazione, assemblea del cibo"
+  - id: 3
+    category: Governance
+    actions: [4]
+    title: "Presence of a municipal urban food policy or strategy and/or action plans."
+    search_it: "food policy, politica del cibo, linee di indirizzo, strategia alimentare, piano d'azione, delibera"
+  - id: 4
+    category: Governance
+    actions: [3]
+    title: "Presence of an inventory of local food initiatives and practices to guide development and expansion of municipal urban food policy and programmes."
+    search_it: "mappatura, censimento iniziative, atlante del cibo, buone pratiche, inventario"
+  - id: 5
+    category: Governance
+    actions: [5]
+    title: "Presence of a mechanism for assembling and analysing urban food system data to monitor/evaluate and inform municipal policy making on urban food policies"
+    search_it: "monitoraggio, indicatori, osservatorio, raccolta dati, sistema informativo, valutazione"
+  - id: 6
+    category: Governance
+    actions: [6]
+    title: "Existence of a food supply emergency/food resilience management plan for the municipality (in response to disasters; vulnerabilities in food production, transport, access; socio economic shocks, etc.) based on vulnerability assessment."
+    search_it: "emergenza alimentare, resilienza, piano di emergenza, crisi, covid, approvvigionamento in emergenza"
+  - id: 7
+    category: Sustainable diets and nutrition
+    actions: [7]
+    title: "Minimum dietary diversity for women of reproductive age"
+    search_it: "diversità alimentare, donne in età fertile, dieta"
+  - id: 8
+    category: Sustainable diets and nutrition
+    actions: [7]
+    title: "Number of households living in “food deserts”"
+    search_it: "deserti alimentari, accesso al cibo fresco, prossimità negozi alimentari"
+  - id: 9
+    category: Sustainable diets and nutrition
+    actions: [7]
+    title: "Costs of a nutritious food basket at city/community level"
+    search_it: "costo paniere alimentare, prezzi del cibo, spesa alimentare"
+  - id: 10
+    category: Sustainable diets and nutrition
+    actions: [7]
+    title: "Individual average daily consumption of meat"
+    search_it: "consumo di carne, riduzione carne, proteine vegetali"
+  - id: 11
+    category: Sustainable diets and nutrition
+    actions: [8]
+    title: "Number of adults with type 2 diabetes"
+    search_it: "diabete di tipo 2, malattie croniche"
+  - id: 12
+    category: Sustainable diets and nutrition
+    actions: [8]
+    title: "Prevalence of stunting for children under 5 years"
+    search_it: "ritardo di crescita, bambini sotto i 5 anni, malnutrizione"
+  - id: 13
+    category: Sustainable diets and nutrition
+    actions: [8]
+    title: "Prevalence of overweight or obesity among adults, youth and children"
+    search_it: "sovrappeso, obesità, obesità infantile"
+  - id: 14
+    category: Sustainable diets and nutrition
+    actions: [9]
+    title: "Number of city-led or supported activities to promote sustainable diets"
+    search_it: "educazione alimentare, campagne dieta sostenibile, alimentazione sana, green food week"
+  - id: 15
+    category: Sustainable diets and nutrition
+    actions: [11, 12]
+    title: "Existence of policies/programmes that address sugar, salt and fat consumption in relation to specific target groups (e.g. general public, in hospitals and schools)."
+    search_it: "zuccheri, sale, grassi, bevande zuccherate, distributori automatici"
+  - id: 16
+    category: Sustainable diets and nutrition
+    actions: [10]
+    title: "Presence of programmes/policies that promote the availability of nutritious and diversified foods in public facilities"
+    search_it: "ristorazione collettiva, mense, menù, capitolati, appalti mense, ospedali, scuole"
+  - id: 17
+    category: Sustainable diets and nutrition
+    actions: [10, 13]
+    title: "Percentage of population with access to safe drinking water and adequate sanitation."
+    search_it: "acqua potabile, fontanelle, acqua del rubinetto, servizi igienici"
+  - id: 18
+    category: Social and economic equity
+    actions: [14]
+    title: "Percentage of food insecure households based on the Food Insecurity Experience Scale (FIES)"
+    search_it: "insicurezza alimentare, povertà alimentare, FIES, famiglie in difficoltà"
+  - id: 19
+    category: Social and economic equity
+    actions: [14]
+    title: "Percentage of people supported by food and/or social assistance programmes"
+    search_it: "aiuto alimentare, pacchi alimentari, empori solidali, banco alimentare, buoni spesa, mense sociali"
+  - id: 20
+    category: Social and economic equity
+    actions: [15]
+    title: "Percentage of children and youth (under 18 years of age) benefitting from school feeding programmes."
+    search_it: "refezione scolastica, pasti scolastici, mense scolastiche, numero pasti"
+  - id: 21
+    category: Social and economic equity
+    actions: [16, 17]
+    title: "Number of formal jobs related to the urban food system that pay at least the national minimum or living wage."
+    search_it: "occupazione, lavoro nel settore alimentare, salario, economia sociale e solidale"
+  - id: 22
+    category: Social and economic equity
+    actions: [18]
+    title: "Number of community-based food assets in the city."
+    search_it: "orti comunitari, cucine comunitarie, frigoriferi solidali, empori, beni comuni alimentari"
+  - id: 23
+    category: Social and economic equity
+    actions: [18]
+    title: "Presence of food-related policies and targets with a specific focus on socially vulnerably groups"
+    search_it: "fasce vulnerabili, persone fragili, senza dimora, anziani soli, inclusione sociale, target"
+  - id: 24
+    category: Social and economic equity
+    actions: [19]
+    title: "Number of opportunities for food system-related learning and skill development in i) food and nutrition literacy, ii) employment training and iii) leadership"
+    search_it: "formazione, corsi, educazione, competenze, orti didattici"
+  - id: 25
+    category: Food production
+    actions: [20]
+    title: "Number of city residents within the municipal boundary with access to an (urban) agriculture garden"
+    search_it: "orti urbani, orti comunali, orti condivisi, assegnatari"
+  - id: 26
+    category: Food production
+    actions: [20]
+    title: "Presence of municipal policies and regulations that allow and promote agriculture production and processing in the municipal area"
+    search_it: "agricoltura urbana, regolamento orti, agricoltura periurbana, parco agricolo"
+  - id: 27
+    category: Food production
+    actions: [22, 23]
+    title: "Surface area of (potential) agricultural spaces within the municipal boundary."
+    search_it: "superficie agricola, ettari, aree agricole, agro romano, parco agricolo sud"
+  - id: 28
+    category: Food production
+    actions: [22, 23]
+    title: "Proportion of total agricultural population –within the municipal boundaries - with ownership or secure rights over agricultural land for food production, by gender."
+    search_it: "accesso alla terra, affitto terreni pubblici, terre comunali, giovani agricoltori, donne"
+  - id: 29
+    category: Food production
+    actions: [22, 23]
+    title: "Proportion of agricultural land in the municipal area under sustainable agriculture."
+    search_it: "agricoltura biologica, agroecologia, superficie biologica, agricoltura sostenibile"
+  - id: 30
+    category: Food production
+    actions: [24]
+    title: "Number of urban and peri-urban food producers that benefited from technical training and assistance in the past 12 months"
+    search_it: "assistenza tecnica, formazione agricoltori, consulenza aziende agricole"
+  - id: 31
+    category: Food production
+    actions: [21, 25]
+    title: "Number of municipal food processing and distribution infrastructures available to food producers in the municipal area"
+    search_it: "infrastrutture logistiche, centro agroalimentare, mercato all'ingrosso, trasformazione"
+  - id: 32
+    category: Food production
+    actions: [21, 25]
+    title: "Proportion of local/regional food producers that sell their products to public markets in the city"
+    search_it: "mercati contadini, farmers market, filiera corta, km zero, produttori nei mercati"
+  - id: 33
+    category: Food production
+    actions: [26]
+    title: "Annual proportion of urban organic waste collected that is re-used in agricultural production taking place within municipal boundaries"
+    search_it: "compost, frazione organica, rifiuto organico, riuso in agricoltura"
+  - id: 34
+    category: Food supply and distribution
+    actions: [27]
+    title: "Existence of policies/programmes that address the reduction of GHG emissions in different parts of the food supply chain"
+    search_it: "emissioni, gas serra, impronta carbonica, clima, logistica sostenibile"
+  - id: 35
+    category: Food supply and distribution
+    actions: [28]
+    title: "Presence of a development plan to strengthen resilience and efficiency of local food supply chains logistics"
+    search_it: "logistica alimentare, filiere locali, distribuzione, piano logistica"
+  - id: 36
+    category: Food supply and distribution
+    actions: [31, 32]
+    title: "Number of fresh fruit and vegetable outlets per 1000 inhabitants (markets and shops) supported by the municipality."
+    search_it: "mercati rionali, mercati comunali coperti, mercati di quartiere, frutta e verdura, negozi di vicinato"
+  - id: 37
+    category: Food supply and distribution
+    actions: [31, 32]
+    title: "Annual municipal investment in food markets or retail outlets providing fresh food to city residents, as a proportion of total (investment) budget."
+    search_it: "investimenti mercati, riqualificazione mercati, bilancio, risorse per i mercati"
+  - id: 38
+    category: Food supply and distribution
+    actions: [30]
+    title: "Proportion of food procurement expenditure by public institutions on food from sustainable, ethical sources and shorter (local/regional) supply chains."
+    search_it: "appalti pubblici, acquisti pubblici, criteri ambientali minimi, biologico nelle mense, prodotti locali"
+  - id: 39
+    category: Food supply and distribution
+    actions: [29]
+    title: "Presence of food safety legislation and implementation and enforcement procedures"
+    search_it: "sicurezza alimentare, controlli igienico-sanitari, ASL, HACCP"
+  - id: 40
+    category: Food supply and distribution
+    actions: [33]
+    title: "Existence of support services for the informal food sector providing business planning, finance and development advice"
+    search_it: "commercio ambulante, settore informale, venditori di strada, microimpresa"
+  - id: 41
+    category: Food waste
+    actions: [34, 35]
+    title: "Total annual volume of food losses & waste"
+    search_it: "spreco alimentare, tonnellate di rifiuti alimentari, perdite, misurazione spreco"
+  - id: 42
+    category: Food waste
+    actions: [34, 35]
+    title: "Annual number of events and campaigns aimed at decreasing food loss and waste."
+    search_it: "campagne contro lo spreco, sensibilizzazione, eventi, doggy bag, educazione allo spreco"
+  - id: 43
+    category: Food waste
+    actions: [36]
+    title: "Presence of policies or regulations that address food waste prevention, recovery and redistribution"
+    search_it: "riduzione TARI, incentivi donazione, regolamento eccedenze, legge Gadda, prevenzione spreco"
+  - id: 44
+    category: Food waste
+    actions: [37]
+    title: "Total annual volume of surplus food recovered and redistributed for direct human consumption"
+    search_it: "eccedenze recuperate, redistribuzione, hub di quartiere, tonnellate recuperate, pasti recuperati"
