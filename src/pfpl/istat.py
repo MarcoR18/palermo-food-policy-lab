@@ -46,10 +46,14 @@ def load_variable_map(path: str | Path, year: str) -> dict[str, Any]:
     return cfg
 
 
-def find_file(path: str | Path, suffixes: tuple[str, ...]) -> Path:
-    """Return ``path`` if it is a file, else the single matching file inside the folder.
+def find_file(path: str | Path, suffixes: tuple[str, ...],
+              exclude: tuple[str, ...] = ("tracciato", "legenda", "readme", "metadat"),
+              prefer: tuple[str, ...] = ()) -> Path:
+    """Return ``path`` if it is a file, else the matching file inside the folder.
 
-    With several candidates the first suffix in ``suffixes`` wins (e.g. csv before xlsx).
+    Files whose name contains an ``exclude`` word (case-insensitive: record
+    layouts, legends) are skipped. With several candidates, those whose name
+    contains a ``prefer`` word win; suffixes are tried in order (csv before xlsx).
     """
     p = Path(path)
     if p.is_file():
@@ -57,7 +61,12 @@ def find_file(path: str | Path, suffixes: tuple[str, ...]) -> Path:
     if not p.is_dir():
         raise FileNotFoundError(p)
     for suf in suffixes:
-        hits = sorted(q for q in p.rglob(f"*{suf}") if not q.name.startswith("~$"))
+        hits = sorted(q for q in p.rglob(f"*{suf}")
+                      if not q.name.startswith("~$")
+                      and not any(w in q.name.lower() for w in exclude))
+        if len(hits) > 1 and prefer:
+            preferred = [h for h in hits if any(w in h.name.lower() for w in prefer)]
+            hits = preferred or hits
         if len(hits) == 1:
             return hits[0]
         if len(hits) > 1:
@@ -70,6 +79,11 @@ def read_istat_table(path: str | Path) -> pd.DataFrame:
     """Read an ISTAT CSV (';' or ',', utf-8 or latin-1) or Excel file as strings."""
     path = Path(path)
     if path.suffix.lower() in {".xlsx", ".xls"}:
+        try:
+            import openpyxl  # noqa: F401
+        except ImportError as err:
+            raise ImportError("reading .xlsx needs openpyxl: run "
+                              "`pip install -r requirements.txt`") from err
         return pd.read_excel(path, dtype=str)
     for enc in ("utf-8-sig", "latin-1"):
         try:
@@ -100,7 +114,8 @@ def build_sections(shp_path: str | Path, vars_path: str | Path, var_map: dict[st
     """
     idf = var_map["id_field"]
     shp_path = find_file(shp_path, (".shp", ".gpkg"))
-    vars_path = find_file(vars_path, (".csv", ".xlsx", ".txt"))
+    vars_path = find_file(vars_path, (".csv", ".xlsx", ".txt"),
+                          prefer=("indicatori", "sezioni"))
     log.info("geometry: %s | variables: %s", shp_path, vars_path)
     target = str(int(pro_com_t))
 

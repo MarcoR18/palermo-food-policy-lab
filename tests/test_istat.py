@@ -105,3 +105,14 @@ def test_build_sections_2021_regional_files(tmp_path, fmt):
 def test_norm_code():
     s = pd.Series(["082053", "82053", "82053.0", " 82053 "])
     assert istat.norm_code(s).tolist() == ["82053"] * 4
+
+
+def test_find_file_skips_record_layout(tmp_path):
+    for name in ["R19_indicatori_2021_sezioni.xlsx", "TRACCIATO FILE REGIONALI.xlsx"]:
+        (tmp_path / name).write_bytes(b"x")
+    hit = istat.find_file(tmp_path, (".csv", ".xlsx"), prefer=("indicatori",))
+    assert hit.name == "R19_indicatori_2021_sezioni.xlsx"
+    (tmp_path / "other.xlsx").write_bytes(b"x")
+    assert istat.find_file(tmp_path, (".xlsx",), prefer=("indicatori",)).name.startswith("R19")
+    with pytest.raises(ValueError, match="several"):
+        istat.find_file(tmp_path, (".xlsx",))
