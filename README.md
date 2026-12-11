@@ -145,6 +145,22 @@ Optional local LLM: install Ollama, `ollama pull qwen2.5:7b-instruct`, then add
 - [ ] Fill and freeze eval set; run and publish the evaluation report
 - [ ] Review a sample of the MUFPP matrix by hand; publish reviewed cells only
 
+## How this was built (AI assistance)
+
+This project was developed with [Claude Code](https://claude.com/claude-code), Anthropic's
+AI coding assistant. To be transparent about who did what:
+
+- **Author ([MarcoR18](https://github.com/MarcoR18))**: project idea and research questions; scope and constraints
+  (Palermo, the four comparison cities, open data and public documents only, no Google
+  Places); choice of data sources; running the pipelines on real data; review of the
+  results, their interpretation and limits; final decision on every change (all pull
+  requests are reviewed and merged by the author).
+- **Claude Code**: wrote the code (`src/`, `scripts/`, `tests/`) and the configuration
+  files, under the author's direction. Commits authored by `Claude` in the git history
+  are this code.
+- **Documentation** (this README, `docs/`, `eval/README.md`, the evaluation questions in
+  `eval/rag_eval_set.template.csv`): drafted with Claude and reviewed by the author.
+
 ## Licences
 
 Code: MIT. Data keep their original licences: OSM data © OpenStreetMap contributors (ODbL 1.0);
