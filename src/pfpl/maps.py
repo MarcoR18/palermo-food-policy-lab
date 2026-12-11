@@ -85,7 +85,7 @@ def zone_share(zones: gpd.GeoDataFrame, col: str, out: str | Path, title: str,
     ax.legend(handles=[Patch(color=colors[n], label=n) for n in names], loc="upper left",
               bbox_to_anchor=(0, -0.01), ncol=4,
               frameon=False, fontsize=8)
-    return _finish(ax, title, "Share of residents, by quartiere", Path(out), fig, note)
+    return _finish(ax, title, "Share of residents, by sub-municipal zone", Path(out), fig, note)
 
 
 def food_deserts(sec: gpd.GeoDataFrame, out: str | Path, note: str = "") -> Path:

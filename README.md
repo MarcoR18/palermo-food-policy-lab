@@ -71,9 +71,11 @@ python scripts/run_accessibility.py --demo
 # real data
 python scripts/download_osm_food_retail.py
 python scripts/download_walk_network.py
-python scripts/prepare_istat_sections.py --shp data/raw/istat/<sections>.shp \
-    --vars data/raw/istat/<variables>.csv --year 2021 \
-    --zones data/external/<quartieri>.geojson --zone-id <ID> --zone-name <NAME>
+# ISTAT 2021, Sicilia: unzip into data/raw/istat/R19_21/ (shapefile) and
+# data/raw/istat/Dati_regionali_2021/ (R19_indicatori_2021_sezioni.csv)
+python scripts/prepare_istat_sections.py
+# optional: crosswalk to quartieri polygons instead of ISTAT COM_ASC1 codes
+#   --zones data/external/<quartieri>.geojson --zone-id <ID> --zone-name <NAME>
 python scripts/run_accessibility.py
 ```
 
@@ -101,10 +103,10 @@ and `opening_hours`, a first proxy of mapping completeness.
 ## Roadmap
 
 - [x] Repository skeleton, OSM downloader, ISTAT schema, eval template
-- [ ] ISTAT 2021 census sections for Palermo -> `data/processed/population_by_zone.csv`
 - [x] Walking network (osmnx) and network distance from each section to nearest fresh-food outlet
 - [x] Access indicators per quartiere (population within 500 m / 1 km, 65+ share), food-desert flags, maps
-- [ ] First real run on Palermo data (needs ISTAT 2021 variable codes in `config/istat_variable_map.yaml`)
+- [x] ISTAT 2021 variable codes in `config/istat_variable_map.yaml` (from the regional tracciato record)
+- [ ] First real run on Palermo data
 - [ ] Outlets in the 1.5 km buffer outside the municipality (boundary effect)
 - [ ] OSM completeness audit (random sample of sections)
 - [ ] Policy corpus + manifest, chunking with page metadata, hybrid retrieval (BM25 + embeddings)
