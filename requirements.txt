@@ -14,7 +14,7 @@ scipy>=1.11
 matplotlib>=3.9
 
 # RAG (next steps)
-pypdf>=5.0
+pypdf[crypto]>=5.0    # crypto: some municipal PDFs are AES-encrypted (MI_005)
 sentence-transformers>=3.0
 rank-bm25>=0.2
 
