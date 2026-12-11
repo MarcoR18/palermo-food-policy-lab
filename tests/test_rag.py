@@ -308,3 +308,22 @@ def test_read_csv_any_handles_excel_semicolon_cp1252(tmp_path):
     p.write_bytes("qid;question\nQ001;Città e priorità\n".encode("cp1252"))
     df = read_csv_any(p, dtype=str)
     assert list(df.columns) == ["qid", "question"] and df.question[0] == "Città e priorità"
+
+
+def test_split_sentences_keeps_legal_abbreviations():
+    from pfpl.rag.generate import split_sentences
+
+    s = "Consulta istituita con Deliberazione n. 38 del 27 aprile 2021. Tiene insieme oggi 205 realtà."
+    assert split_sentences(s) == [
+        "Consulta istituita con Deliberazione n. 38 del 27 aprile 2021.",
+        "Tiene insieme oggi 205 realtà.",
+    ]
+    assert len(split_sentences("Articolo 1 Consiglio del Cibo 1. Roma Capitale istituisce")) == 1
+
+
+def test_strip_running_lines_reveals_stamped_scans():
+    from pfpl.rag.text import strip_running_lines
+
+    stamp = "La presente copia informatica è conforme al documento originale"
+    assert strip_running_lines([stamp] * 5 + [stamp + "\ntesto vero"]) == [""] * 5 + ["testo vero"]
+    assert strip_running_lines([stamp] * 2) == [stamp] * 2  # too few pages to tell

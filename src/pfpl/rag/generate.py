@@ -45,8 +45,21 @@ class Answer:
         return "\n".join(lines)
 
 
+NO_BREAK = re.compile(
+    r"(?:^|[\s(])(?:nn?|artt?|co|lett|pagg?|pp?|ss|prot|reg|dott|avv|ing|sig|cfr|d\.?\s?lgs|"
+    r"[A-Z]|\d{1,2})\.$",
+    re.IGNORECASE,
+)
+
+
 def split_sentences(text: str) -> list[str]:
-    parts = re.split(r"(?<=[.;:!?])\s+(?=[A-ZÀ-Ú0-9«\"(])|\n+", text)
+    raw = re.split(r"(?<=[.;:!?])\s+(?=[A-ZÀ-Ú0-9«\"(])|\n+", text)
+    parts: list[str] = []
+    for p in raw:  # do not break after "n.", "art.", "D.Lgs." or a list number such as "1."
+        if parts and NO_BREAK.search(parts[-1]):
+            parts[-1] += " " + p
+        else:
+            parts.append(p)
     return [p.strip() for p in parts if len(p.split()) >= 5]
 
 

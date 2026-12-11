@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import Path
@@ -61,6 +62,21 @@ def extract_pdf_pages(path: Path) -> list[str]:
     return out
 
 
+def strip_running_lines(texts: list[str], min_pages: int = 5, share: float = 0.8) -> list[str]:
+    """Drop lines repeated on most pages of a document (running headers, digital-copy stamps).
+
+    A stamp printed over a scanned page would otherwise count as page text, hide the scan from
+    corpus_qa.csv and fill the index with identical chunks.
+    """
+    if len(texts) < min_pages:
+        return texts
+    seen = Counter(line for t in texts for line in set(t.split("\n")))
+    running = {line for line, n in seen.items() if line and n >= share * len(texts)}
+    return [
+        clean_text("\n".join(line for line in t.split("\n") if line not in running)) for t in texts
+    ]
+
+
 class _HTMLText(HTMLParser):
     SKIP = {"script", "style", "nav", "header", "footer", "noscript", "svg", "form"}
     BLOCK = {"p", "div", "li", "br", "h1", "h2", "h3", "h4", "h5", "tr", "section", "article"}
@@ -95,7 +111,7 @@ def extract_html_text(path: Path) -> str:
 
 def load_document_pages(doc_id: str, city: str, title: str, path: Path) -> list[Page]:
     if path.suffix.lower() == ".pdf":
-        texts = extract_pdf_pages(path)
+        texts = strip_running_lines(extract_pdf_pages(path))
     else:
         texts = [extract_html_text(path)]
     return [Page(doc_id, city, title, i + 1, t) for i, t in enumerate(texts)]
