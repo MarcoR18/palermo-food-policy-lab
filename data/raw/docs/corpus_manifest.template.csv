@@ -1,7 +1,0 @@
-doc_id,city,title,issuer,doc_type,date,language,url,local_path,license,sha256,pages,retrieved_at,notes
-MI_001,Milano,TODO,Comune di Milano,council_resolution,YYYY-MM-DD,it,TODO,data/raw/docs/MI_001.pdf,public document,,,,
-TO_001,Torino,TODO,Città di Torino,,,it,TODO,data/raw/docs/TO_001.pdf,public document,,,,
-BA_001,Bari,TODO,Comune di Bari,,,it,TODO,data/raw/docs/BA_001.pdf,public document,,,,
-RM_001,Roma,TODO,Roma Capitale,council_resolution,,it,TODO,data/raw/docs/RM_001.pdf,public document,,,,
-MUFPP_001,MUFPP,Milan Urban Food Policy Pact - text,MUFPP,framework,2015-10-15,en,TODO,data/raw/docs/MUFPP_001.pdf,public document,,,,
-MUFPP_002,MUFPP,MUFPP Monitoring Framework (FAO),FAO,indicator_framework,,en,TODO,data/raw/docs/MUFPP_002.pdf,check license,,,,

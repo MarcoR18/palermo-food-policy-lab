@@ -1,0 +1,110 @@
+"""Glue code: config, corpus loading, index building and loading."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from pfpl.rag.retrieval import HybridIndex, SentenceTransformerEmbedder
+from pfpl.rag.text import Page, chunk_pages, load_document_pages
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def load_config(path: Path | None = None) -> dict:
+    path = path or ROOT / "config" / "rag.yaml"
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def out_dir(cfg: dict) -> Path:
+    return ROOT / cfg["paths"]["out_dir"]
+
+
+def load_manifest(cfg: dict) -> pd.DataFrame:
+    return pd.read_csv(ROOT / cfg["paths"]["manifest"], dtype=str).fillna("")
+
+
+def load_corpus(cfg: dict, manifest: pd.DataFrame | None = None) -> tuple[list[Page], pd.DataFrame]:
+    """Extract all documents on disk. Returns pages and a per-document QA table."""
+    manifest = load_manifest(cfg) if manifest is None else manifest
+    pages: list[Page] = []
+    qa = []
+    for r in manifest.itertuples():
+        path = ROOT / r.local_path
+        if not path.exists():
+            qa.append({"doc_id": r.doc_id, "city": r.city, "status": "missing"})
+            continue
+        try:
+            doc_pages = load_document_pages(r.doc_id, r.city, r.title, path)
+        except Exception as e:  # corrupt file: report, keep going
+            qa.append({"doc_id": r.doc_id, "city": r.city, "status": f"error: {e}"})
+            continue
+        words = [len(p.text.split()) for p in doc_pages]
+        qa.append(
+            {
+                "doc_id": r.doc_id,
+                "city": r.city,
+                "status": "ok",
+                "pages": len(doc_pages),
+                "words": sum(words),
+                "empty_pages": sum(w < 10 for w in words),
+                "empty_share": round(sum(w < 10 for w in words) / max(1, len(words)), 3),
+            }
+        )
+        pages += doc_pages
+    return pages, pd.DataFrame(qa)
+
+
+def build_index(cfg: dict, with_embeddings: bool = True) -> tuple[HybridIndex, pd.DataFrame]:
+    pages, qa = load_corpus(cfg)
+    if not pages:
+        raise SystemExit("No documents found on disk: run scripts/download_policy_docs.py first")
+    c = cfg["chunking"]
+    chunks = chunk_pages(pages, c["max_words"], c["overlap_words"], c["min_words"])
+    emb, embedder = None, None
+    if with_embeddings:
+        embedder = make_embedder(cfg)
+        emb = HybridIndex.embed_chunks(chunks, embedder)
+    index = HybridIndex(chunks, emb, embedder)
+    od = out_dir(cfg)
+    index.save(od)
+    with open(od / "pages.jsonl", "w", encoding="utf-8") as f:
+        for p in pages:
+            f.write(json.dumps(p.__dict__, ensure_ascii=False) + "\n")
+    n_chunks = pd.Series([ch.doc_id for ch in chunks]).value_counts()
+    qa["chunks"] = qa.doc_id.map(n_chunks).fillna(0).astype(int)
+    qa.to_csv(od / "corpus_qa.csv", index=False)
+    (od / "index_meta.json").write_text(
+        json.dumps(
+            {
+                "embedding_model": cfg["retrieval"]["embedding_model"] if with_embeddings else None,
+                "chunking": c,
+                "n_chunks": len(chunks),
+                "n_pages": len(pages),
+                "n_docs": int((qa.status == "ok").sum()),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return index, qa
+
+
+def make_embedder(cfg: dict) -> SentenceTransformerEmbedder:
+    r = cfg["retrieval"]
+    return SentenceTransformerEmbedder(
+        r["embedding_model"], r["query_prefix"], r["passage_prefix"], r["batch_size"]
+    )
+
+
+def open_index(cfg: dict, dense: bool = True) -> HybridIndex:
+    od = out_dir(cfg)
+    if not (od / "chunks.jsonl").exists():
+        raise SystemExit("Index not found: run scripts/build_rag_index.py first")
+    has_emb = (od / "embeddings.npy").exists()
+    embedder = make_embedder(cfg) if dense and has_emb else None
+    return HybridIndex.load(od, embedder)

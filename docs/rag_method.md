@@ -1,0 +1,103 @@
+# Food-policy RAG and MUFPP matrix – method, metrics, limits
+
+## Corpus
+
+`data/raw/docs/corpus_manifest.csv` lists 30 public documents (official sites first):
+
+| city | n | main documents |
+|---|---|---|
+| Milano | 10 | Delibera CC 25/2015, *Linee di indirizzo della Food Policy 2015-2020*, DGC 1041/2016 (operational tools), food system report, food-aid hub guidelines, Milano Ristorazione, circular economy/food waste reports, 2025 overview (EN) |
+| Torino | 4 | *Guida per una Politica del cibo* (Giunta, Dec 2023), 2016 Statute amendment on the right to food, Food Metrics Report 2023, Atlante del Cibo IV report |
+| Bari | 6 | *Bozza piano programmatico* for the Comune's food policy (2025 participatory process, **draft**), assembly report, baseline "scenario zero", Città Metropolitana food policy (2023, metropolitan level), Giunta press release (Jan 2025), Municipio 2 act on "Qui pane pagato" (2016) |
+| Roma | 6 | Deliberazioni Assemblea Capitolina 38/2021 and 68/2023, *Una Food Policy per Roma*, Consiglio del Cibo 2024 proposals and food-poverty note, the Consiglio del cibo web page |
+| MUFPP | 4 | Pact + Framework for Action (EN, IT), FAO MUFPP Monitoring Framework (2019) and handbook (2021) |
+
+The corpus is **unbalanced** (Milano 10 docs, Torino 4) and documents differ in kind (adopted
+acts, drafts, research reports, slides). Answers and the matrix reflect *what the documents
+say*, not what each city actually does. `doc_type` and `notes` in the manifest flag drafts,
+metropolitan-level documents and non-municipal issuers; keep this in mind when comparing cities.
+
+`scripts/download_policy_docs.py` stores files under `data/raw/docs/<city>/`, and writes
+sha256, size, page count, retrieval time and status back to the manifest (reproducibility:
+anyone can re-download and compare hashes). Web pages change: `retrieved_at` matters.
+
+## Pipeline
+
+1. **Extraction** – `pypdf` page by page (1-based PDF page = citation page); HTML main content
+   via the standard library parser. `corpus_qa.csv` reports words and empty pages per document:
+   a high `empty_share` means scanned/image pages that are **not indexed** (no OCR in v1).
+2. **Chunking** – 180 words, 40 overlap, never across pages, so `[doc_id p.N]` always points
+   to one physical page. Each passage is prefixed with `[city | title]` before indexing.
+3. **Retrieval** – hybrid: BM25 (accent-free tokens, Italian/English stopwords, light
+   stemming) + dense `intfloat/multilingual-e5-small` (local, CPU, IT+EN), fused with
+   Reciprocal Rank Fusion (k = 60).
+   *City routing*: cities named in the question restrict the search; with several cities,
+   results are interleaved city by city so each one is represented. MUFPP documents are added
+   when the question mentions the Pact.
+4. **Generation** – two backends:
+   * `extractive` (default, no LLM): top sentences of the best passages, each cited. Cannot
+     hallucinate, but does not synthesise; abstains under a dense-similarity threshold.
+   * `ollama`: local LLM (default `qwen2.5:7b-instruct`) with numbered passages; every sentence
+     must cite `[n]`, mapped back to `doc_id p.N`; citations to non-existent passages are
+     dropped and counted; `NOT_IN_CORPUS` when the passages are insufficient.
+5. **Scope guard** – questions naming a place outside the corpus (e.g. Palermo, Napoli) and no
+   corpus city are refused before retrieval. It is a rule, so its abstentions are reported
+   separately from the model's.
+
+## Evaluation (`scripts/eval_rag.py`)
+
+Gold answers come **only from corpus passages** (decision 8). `scripts/find_evidence.py`
+helps by listing candidate pages with BM25 only plus regex search: a different method from
+the hybrid retriever, to limit the bias of building the gold set with the system under test.
+Reviewers should still read around the candidates, not just accept them.
+
+| aspect | metric | notes |
+|---|---|---|
+| retrieval | Recall@1/3/5/10, MRR@10, doc-level Recall@5 | page match with ±1 tolerance; `alt_sources` accepted |
+| retrieval ablation | the same for bm25 / dense / hybrid × city routing on/off | `--ablation` |
+| citations | precision (share of citations on a gold page), recall (gold page cited) | precision is a lower bound: a valid non-gold page counts as wrong |
+| answers | token F1 and number match vs the gold answer (proxies) + `human_correct` column for manual grading | LLM-judge not used in v1 |
+| abstention | abstention rate on unanswerable items (target ≥ 0.8), false-abstention on answerable ones | by `unanswerable_reason`, scope guard shown apart |
+| uncertainty | bootstrap 95% CI for every mean; breakdowns by city, MUFPP category, question type with n | |
+
+`--calibrate` suggests the extractive abstention threshold that maximises balanced accuracy
+between answerable and unanswerable items. It is tuned on the evaluation set itself, so it is
+optimistic: freeze ~30% of the items as held-out before tuning anything.
+
+## MUFPP indicator matrix (`scripts/build_mufpp_matrix.py`)
+
+`config/mufpp_indicators.yaml` holds the 44 indicators of the MUFPP Monitoring Framework,
+with verbatim titles from the official MUFPP site and the recommended actions they belong to.
+The `search_it` field adds Italian search terms written for this project (not official text).
+
+For each city × indicator the script retrieves the 3 best passages *from that city's documents
+only* and labels the cell `evidence` / `weak` / `none` from the best dense similarity
+(provisional thresholds in `config/rag.yaml`). Every cell keeps citations and a snippet.
+
+This is a **screening** tool:
+* similarity measures topical closeness, not whether a policy exists, is adopted or funded;
+  a passage *discussing* food deserts is not *a measure* of food deserts;
+* quantitative indicators (e.g. % food-insecure households) are rarely in policy documents:
+  `none` often means "not in these documents", not "the city does not do it";
+* a richer corpus (Milano) gets more `evidence` cells mechanically.
+
+Validation: fill `status_human` (yes / partial / no) for a sample by reading the cited page,
+then `--score-human` reports accuracy, Cohen's kappa, precision/recall of `evidence`, and a
+suggested threshold. Publish only reviewed cells; report the agreement figures with them.
+With `--no-dense` (BM25 only) labels are lexical and only `weak`/`none`: not meaningful.
+
+## Known limits and risks
+
+* **Scanned PDFs** are not OCR-ed: check `corpus_qa.csv` (`empty_share`).
+* **Drafts vs adopted acts**: Bari's municipal document is a 2025 draft; the Città Metropolitana
+  food policy is a different administrative level. Answers must say so (the doc title is in
+  every citation).
+* **Stale URLs**: municipal portals move documents (Milano's old food-policy pages now 404).
+  The manifest keeps `landing_page` to find them again; hashes detect silent changes.
+* **Small eval set** (44 items): ±15 pp CIs; per-city cells with n < 8 are anecdotal.
+* **Language**: corpus mostly Italian, MUFPP texts English; e5 is multilingual but
+  cross-lingual matches are weaker than same-language ones.
+* **Licences**: municipal acts are public; FAO documents are CC BY-NC-SA 3.0 IGO. The PDFs are
+  not redistributed in the repository, only their URLs and hashes.
+* **Domain warning**: `foodpolicymilano.org` (seen in search results) no longer belongs to the
+  Comune di Milano and serves unrelated content: do not use it as a source.

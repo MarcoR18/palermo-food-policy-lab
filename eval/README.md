@@ -24,12 +24,17 @@ never from memory. Copy to `rag_eval_set.csv` and fill it in.
 | `reviewed` | `true` once a second pass checked answer ↔ passage |
 
 ## Workflow
-1. Build the corpus and `corpus_manifest.csv`.
+1. Download the corpus (`scripts/download_policy_docs.py`) and build the index
+   (`scripts/build_rag_index.py`). `doc_id`s are in `data/raw/docs/corpus_manifest.csv`.
+   `scripts/find_evidence.py` lists candidate pages per question (BM25 + `--grep` regex);
+   open the PDF page and copy the passage yourself.
 2. Fill answerable rows; for each unanswerable row search the corpus (keyword + semantic) to confirm absence – if found, move it to answerable.
-3. `python scripts/validate.py eval eval/rag_eval_set.csv --strict` must pass.
+3. `python scripts/validate.py eval eval/rag_eval_set.csv --strict` and
+   `python scripts/validate.py manifest data/raw/docs/corpus_manifest.csv --eval-set eval/rag_eval_set.csv` must pass.
+   Saving from Excel with `;` separators is fine: the scripts read both.
 4. Freeze: tag the commit; do not tune the RAG on this set (keep ~30% as a held-out split if you iterate prompts).
 
-## Metrics (planned)
+## Metrics (`scripts/eval_rag.py`, details in `docs/rag_method.md`)
 | aspect | metric |
 |---|---|
 | retrieval | Recall@k and MRR on `source_doc_id`+`source_page` (page-level match, ±1 page tolerance) |
