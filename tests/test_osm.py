@@ -73,3 +73,49 @@ def test_download_end_to_end(tmp_path, monkeypatch):
     assert meta["counts_by_category"] == {"full_service_grocery": 1, "fresh_produce": 1, "market": 1}
     gdf = gpd.read_file(tmp_path / "palermo_food_retail_osm.gpkg", layer="food_retail")
     assert gdf.crs.to_epsg() == 4326 and len(gdf) == 3
+
+
+class _Resp:
+    def __init__(self, status, payload=None):
+        self.status_code, self._payload = status, payload or {}
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            import requests
+
+            raise requests.HTTPError(str(self.status_code))
+
+    def json(self):
+        return self._payload
+
+
+def test_overpass_falls_back_to_next_mirror(monkeypatch):
+    cfg = osm.OsmConfig.from_yaml(ROOT / "config" / "osm_food_tags.yaml")
+    calls = []
+
+    def fake_post(url, **kw):
+        calls.append(url)
+        return _Resp(502) if "overpass-api.de" in url else _Resp(200, {"elements": []})
+
+    monkeypatch.setattr(osm.requests, "post", fake_post)
+    out = osm.run_overpass("q", cfg, sleep=lambda s: None)
+    assert out == {"elements": []}
+    assert calls == cfg.endpoints[:2]                 # one try on the main instance, then mirror
+    assert cfg.last_endpoint == cfg.endpoints[1]
+
+
+def test_overpass_all_fail(monkeypatch):
+    cfg = osm.OsmConfig.from_yaml(ROOT / "config" / "osm_food_tags.yaml")
+    calls = []
+    monkeypatch.setattr(osm.requests, "post", lambda url, **kw: calls.append(url) or _Resp(504))
+    with pytest.raises(RuntimeError, match="All Overpass endpoints failed"):
+        osm.run_overpass("q", cfg, rounds=2, sleep=lambda s: None)
+    assert len(calls) == 2 * len(cfg.endpoints)
+
+
+def test_with_endpoint_puts_choice_first():
+    cfg = osm.OsmConfig.from_yaml(ROOT / "config" / "osm_food_tags.yaml")
+    url = "https://overpass.kumi.systems/api/interpreter"
+    n = len(cfg.endpoints)
+    cfg.with_endpoint(url)
+    assert cfg.endpoints[0] == url and len(cfg.endpoints) == n

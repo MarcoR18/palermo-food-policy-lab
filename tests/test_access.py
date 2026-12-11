@@ -189,3 +189,33 @@ def test_runner_on_files(tmp_path):
 
     qa = json.loads((out / "qa_report.json").read_text())["qa"]
     assert qa["outlets_healthy_fresh"] == 3  # boolean flag survives the GPKG round trip
+
+
+def test_walk_network_falls_back(tmp_path, monkeypatch):
+    import json
+
+    import osmnx as ox
+
+    from pfpl import network
+
+    tried = []
+
+    def fake_graph(poly, **kw):
+        tried.append(ox.settings.overpass_url)
+        if "overpass-api.de" in ox.settings.overpass_url:
+            raise ConnectionError("502 Bad Gateway")
+        G = synthetic.grid_graph(n=3)
+        G.graph["crs"] = "EPSG:32633"
+        return G
+
+    for k in ("overpass_url", "overpass_rate_limit", "use_cache", "log_console"):
+        monkeypatch.setattr(ox.settings, k, getattr(ox.settings, k))  # restored after test
+    monkeypatch.setattr(ox, "graph_from_polygon", fake_graph)
+    monkeypatch.setattr(ox, "project_graph", lambda G, to_crs=None: G)
+    boundary = gpd.GeoDataFrame(geometry=[synthetic.quartieri().union_all()], crs=synthetic.CRS)
+    eps = ["https://overpass-api.de/api/interpreter",
+           "https://overpass.private.coffee/api/interpreter"]
+    meta = network.download_walk_network(boundary, tmp_path / "g.graphml", endpoints=eps)
+    assert tried == ["https://overpass-api.de/api", "https://overpass.private.coffee/api"]
+    assert meta["overpass_endpoint"] == eps[1]
+    assert json.loads((tmp_path / "g.meta.json").read_text())["n_nodes"] == 9

@@ -40,6 +40,13 @@ class OsmConfig:
     timeout_s: int
     categories: dict[str, dict[str, str]]
     healthy_fresh_categories: list[str] = field(default_factory=list)
+    last_endpoint: str | None = None
+
+    def with_endpoint(self, endpoint: str | None) -> "OsmConfig":
+        """Put ``endpoint`` first (keeping the others as fallbacks)."""
+        if endpoint:
+            self.endpoints = [endpoint, *[e for e in self.endpoints if e != endpoint]]
+        return self
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "OsmConfig":
@@ -92,31 +99,41 @@ def build_boundary_query(cfg: OsmConfig) -> str:
 # --------------------------------------------------------------------------- #
 # HTTP
 # --------------------------------------------------------------------------- #
-def run_overpass(query: str, cfg: OsmConfig, retries: int = 3) -> dict[str, Any]:
-    """POST a query, trying each endpoint with exponential backoff."""
+def run_overpass(query: str, cfg: OsmConfig, rounds: int = 3,
+                 sleep=time.sleep) -> dict[str, Any]:
+    """POST a query, moving to the next mirror as soon as one fails.
+
+    Each round tries every endpoint once (short pause between endpoints); after a
+    full failed round it waits with exponential backoff and starts again. The
+    endpoint that answered is stored in ``cfg.last_endpoint`` for the metadata.
+    """
     last_err: Exception | None = None
-    for endpoint in cfg.endpoints:
-        for attempt in range(1, retries + 1):
+    for rnd in range(1, rounds + 1):
+        for endpoint in cfg.endpoints:
             try:
-                log.info("Overpass %s (attempt %d)", endpoint, attempt)
+                log.info("Overpass %s (round %d/%d)", endpoint, rnd, rounds)
                 r = requests.post(
                     endpoint,
                     data={"data": query},
                     headers={"User-Agent": USER_AGENT},
                     timeout=cfg.timeout_s + 30,
                 )
-                if r.status_code in (429, 504):
-                    raise requests.HTTPError(f"{r.status_code} rate limited / busy")
+                if r.status_code in (429, 502, 503, 504):
+                    raise requests.HTTPError(f"{r.status_code} server busy/unavailable")
                 r.raise_for_status()
                 payload = r.json()
                 if "remark" in payload and "error" in payload["remark"].lower():
                     raise RuntimeError(f"Overpass remark: {payload['remark']}")
+                cfg.last_endpoint = endpoint
                 return payload
             except (requests.RequestException, RuntimeError, ValueError) as err:
                 last_err = err
-                wait = 10 * 2 ** (attempt - 1)
-                log.warning("Failed (%s); retrying in %ss", err, wait)
-                time.sleep(wait)
+                log.warning("%s failed (%s); trying next endpoint", endpoint, err)
+                sleep(3)
+        if rnd < rounds:
+            wait = 15 * 2 ** (rnd - 1)
+            log.warning("All endpoints failed in round %d; waiting %ss", rnd, wait)
+            sleep(wait)
     raise RuntimeError(f"All Overpass endpoints failed: {last_err}")
 
 
@@ -249,6 +266,7 @@ def download(cfg: OsmConfig, out_dir: str | Path, clip: bool = True) -> dict[str
         "counts_by_category": pois["category"].value_counts().to_dict() if len(pois) else {},
         "share_with_name": float(pois["name"].notna().mean()) if len(pois) else None,
         "share_with_opening_hours": float(pois["opening_hours"].notna().mean()) if len(pois) else None,
+        "overpass_endpoint": cfg.last_endpoint,
         "query": query,
     }
     (out_dir / "palermo_food_retail_osm.meta.json").write_text(

@@ -18,14 +18,32 @@ import networkx as nx
 
 def download_walk_network(boundary: gpd.GeoDataFrame, out_path: str | Path,
                           crs_metric: str = "EPSG:32633", buffer_m: float = 1500,
-                          network_type: str = "walk") -> dict[str, Any]:
-    """Download, project and save the walking graph. Returns metadata."""
+                          network_type: str = "walk",
+                          endpoints: list[str] | None = None) -> dict[str, Any]:
+    """Download, project and save the walking graph. Returns metadata.
+
+    ``endpoints``: Overpass interpreter URLs tried in order (same list as
+    config/osm_food_tags.yaml); the next one is used when a mirror fails.
+    """
     import osmnx as ox
 
-    ox.settings.use_cache = True
+    ox.settings.use_cache = True  # finished sub-queries are cached: a retry resumes
     ox.settings.log_console = True
     area = boundary.to_crs(crs_metric).buffer(buffer_m).to_crs("EPSG:4326").union_all()
-    G = ox.graph_from_polygon(area, network_type=network_type, retain_all=False)
+    G, used, errors = None, None, []
+    for url in endpoints or ["https://overpass-api.de/api/interpreter"]:
+        ox.settings.overpass_url = url.removesuffix("/interpreter")
+        # only the main instance exposes /status for osmnx's slot check
+        ox.settings.overpass_rate_limit = "overpass-api.de" in url
+        try:
+            G = ox.graph_from_polygon(area, network_type=network_type, retain_all=False)
+            used = url
+            break
+        except Exception as err:  # noqa: BLE001 - osmnx raises several HTTP/JSON errors
+            errors.append(f"{url}: {err}")
+            ox.utils.log(f"Overpass {url} failed ({err}); trying next endpoint")
+    if G is None:
+        raise RuntimeError("All Overpass endpoints failed:\n" + "\n".join(errors))
     G = ox.project_graph(G, to_crs=crs_metric)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -35,6 +53,7 @@ def download_walk_network(boundary: gpd.GeoDataFrame, out_path: str | Path,
         "license": "ODbL 1.0 - (c) OpenStreetMap contributors",
         "downloaded_at_utc": datetime.now(timezone.utc).isoformat(),
         "network_type": network_type,
+        "overpass_endpoint": used,
         "buffer_m": buffer_m,
         "crs": crs_metric,
         "n_nodes": G.number_of_nodes(),
