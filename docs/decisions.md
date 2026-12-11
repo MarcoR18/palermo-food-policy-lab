@@ -12,3 +12,9 @@
 | 8 | Eval answers filled only from corpus passages | gold answers from memory would leak model knowledge and break citation metrics |
 | 9 | Explicit unanswerable items with typed reasons | measures hallucination/abstention, not just accuracy |
 | 10 | No Google Places, no non-public material | public portfolio; open licences only |
+| 11 | Network distance on the OSM walking graph, not straight-line buffers | buffers overstate access where the street pattern, railways or the ring road force detours |
+| 12 | Population spread over street nodes inside each section | a single centroid misplaces people in large peripheral sections |
+| 13 | Exact nearest-outlet distance via a virtual super-source (snap distance included) | one Dijkstra per outlet group, no approximation |
+| 14 | Low access = > 1 km to healthy/fresh food (500 m reported for 65+) | common walking thresholds in food-access literature; sensitivity 300-1500 m always reported |
+| 15 | "Potential food desert" = low access AND top-quartile 65+ share | income is not available by section; label kept cautious |
+| 16 | Distances censored at 3 km, censored share reported | keeps Dijkstra local; makes truncation visible instead of silent |

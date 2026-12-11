@@ -17,6 +17,7 @@ municipal acts). No Google Places, no proprietary data.
 .
 ├── config/
 │   ├── osm_food_tags.yaml          # OSM tag -> food category mapping, study area, Overpass endpoints
+│   ├── access.yaml                 # walking-access parameters (speeds, thresholds, food-desert rule)
 │   └── istat_variable_map.yaml     # raw ISTAT variable codes -> schema fields (2011 / 2021)
 ├── data/
 │   ├── raw/osm/                    # Overpass downloads (git-ignored)
@@ -26,6 +27,7 @@ municipal acts). No Google Places, no proprietary data.
 │   └── processed/                  # analysis-ready outputs
 ├── docs/
 │   ├── decisions.md                # short design-decision log
+│   ├── accessibility_method.md     # access method, QA metrics, limits
 │   └── data_sources.md             # sources, licences, known limits
 ├── eval/
 │   ├── rag_eval_set.template.csv   # 44 questions (36 answerable, 8 unanswerable)
@@ -37,6 +39,9 @@ municipal acts). No Google Places, no proprietary data.
 │   └── zone_crosswalk.template.csv            # census section -> quartiere / circoscrizione
 ├── scripts/
 │   ├── download_osm_food_retail.py
+│   ├── download_walk_network.py    # osmnx pedestrian graph (boundary + 1.5 km buffer)
+│   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
+│   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
 │   └── validate.py                 # validates eval set and population table
 ├── src/pfpl/                       # reusable package code
 └── tests/                          # offline tests (Overpass mocked)
@@ -57,6 +62,27 @@ pytest
 python scripts/validate.py eval eval/rag_eval_set.template.csv
 ```
 
+### Walking access to food
+
+```bash
+# offline demo on a synthetic grid city (checks the install, no downloads)
+python scripts/run_accessibility.py --demo
+
+# real data
+python scripts/download_osm_food_retail.py
+python scripts/download_walk_network.py
+python scripts/prepare_istat_sections.py --shp data/raw/istat/<sections>.shp \
+    --vars data/raw/istat/<variables>.csv --year 2021 \
+    --zones data/external/<quartieri>.geojson --zone-id <ID> --zone-name <NAME>
+python scripts/run_accessibility.py
+```
+
+Outputs in `data/processed/access/`: indicators per census section and per quartiere
+(walking distance and time to the nearest food / fresh-food outlet / supermarket, share of
+residents within 300–1500 m, outlets within 1 km, low-access and potential food-desert flags),
+`qa_report.json` (network and snapping checks, threshold sensitivity, detour index) and maps.
+Method, metrics and limits: [`docs/accessibility_method.md`](docs/accessibility_method.md).
+
 The OSM metadata file reports counts per category and the share of features with `name`
 and `opening_hours`, a first proxy of mapping completeness.
 
@@ -76,8 +102,10 @@ and `opening_hours`, a first proxy of mapping completeness.
 
 - [x] Repository skeleton, OSM downloader, ISTAT schema, eval template
 - [ ] ISTAT 2021 census sections for Palermo -> `data/processed/population_by_zone.csv`
-- [ ] Walking network (osmnx) and network distance from each section to nearest fresh-food outlet
-- [ ] Access indicators per quartiere (population within 500 m / 1 km, 65+ share)
+- [x] Walking network (osmnx) and network distance from each section to nearest fresh-food outlet
+- [x] Access indicators per quartiere (population within 500 m / 1 km, 65+ share), food-desert flags, maps
+- [ ] First real run on Palermo data (needs ISTAT 2021 variable codes in `config/istat_variable_map.yaml`)
+- [ ] Outlets in the 1.5 km buffer outside the municipality (boundary effect)
 - [ ] OSM completeness audit (random sample of sections)
 - [ ] Policy corpus + manifest, chunking with page metadata, hybrid retrieval (BM25 + embeddings)
 - [ ] Fill and freeze eval set; report retrieval, answer, citation and abstention metrics

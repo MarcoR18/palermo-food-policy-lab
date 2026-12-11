@@ -1,0 +1,40 @@
+# Parameters of the walking-access analysis (scripts/run_accessibility.py).
+# Every change should be recorded in docs/decisions.md: thresholds are analytical choices.
+
+crs_metric: "EPSG:32633"       # UTM 33N, metres
+
+network:
+  network_type: "walk"         # osmnx preset: footways, pedestrian streets, residential roads...
+  buffer_m: 1500               # download beyond the municipal boundary to avoid edge effects
+
+walk:
+  speed_kmh: 4.5               # adult walking speed; 3.0 is a common value for older adults
+  speed_kmh_older: 3.0
+
+origins:
+  method: "nodes"              # "nodes": section population spread over street nodes inside the
+                               #          section (less centroid error in large sections)
+                               # "centroid": one point per section (representative point)
+  max_snap_m: 250              # origins/outlets farther than this from the network are flagged
+
+distances:
+  cutoff_m: 3000               # Dijkstra cutoff; farther distances are censored at this value
+  thresholds_m: [300, 500, 800, 1000, 1500]   # "population within X m" indicators
+  count_radius_m: 1000         # number of outlets reachable within this distance
+
+# Outlet groups for which the nearest-outlet distance is computed.
+# Each group is a filter on the OSM points produced by download_osm_food_retail.py.
+targets:
+  any_food: {}                                   # every classified food outlet
+  healthy_fresh: {healthy_fresh: true}           # supermarkets, greengrocers, butchers/fish, markets
+  supermarket: {category: full_service_grocery}
+
+# Low access / potential food desert rule (section level).
+food_desert:
+  access_target: "healthy_fresh"
+  low_access_m: 1000           # pop-weighted mean walking distance above this = low access
+  low_access_m_older: 500      # stricter threshold reported for the 65+ population
+  vulnerability:
+    indicator: "share_65_plus" # computed from ISTAT pop_age_65_plus / pop_total
+    quantile: 0.75             # vulnerable = in the top quarter of sections city-wide
+  min_population: 20           # smaller sections are not classified (too noisy)

@@ -9,6 +9,7 @@ pyyaml>=6.0
 # Analysis (next steps: walking network, accessibility)
 osmnx>=2.0
 networkx>=3.3
+scipy>=1.11
 matplotlib>=3.9
 
 # RAG (next steps)
