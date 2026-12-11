@@ -79,6 +79,11 @@ def read_istat_table(path: str | Path) -> pd.DataFrame:
     """Read an ISTAT CSV (';' or ',', utf-8 or latin-1) or Excel file as strings."""
     path = Path(path)
     if path.suffix.lower() in {".xlsx", ".xls"}:
+        try:
+            import openpyxl  # noqa: F401
+        except ImportError as err:
+            raise ImportError("reading .xlsx needs openpyxl: run "
+                              "`pip install -r requirements.txt`") from err
         return pd.read_excel(path, dtype=str)
     for enc in ("utf-8-sig", "latin-1"):
         try:
