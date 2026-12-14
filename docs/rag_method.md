@@ -39,7 +39,9 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
      hallucinate, but does not synthesise; abstains under a dense-similarity threshold.
    * `ollama`: local LLM (default `qwen2.5:7b-instruct`) with numbered passages; every sentence
      must cite `[n]`, mapped back to `doc_id p.N`; citations to non-existent passages are
-     dropped and counted; `NOT_IN_CORPUS` when the passages are insufficient.
+     dropped and counted; `NOT_IN_CORPUS` when the passages are insufficient. The output counts
+     as an abstention only when the marker comes first; a marker appended after a real answer
+     is removed with what follows it and flagged (`stray_marker`).
 5. **Scope guard** – questions naming a place outside the corpus (e.g. Palermo, Napoli) and no
    corpus city are refused before retrieval. It is a rule, so its abstentions are reported
    separately from the model's.

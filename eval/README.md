@@ -95,7 +95,7 @@ Reading:
   `dev_questions.txt`. After the first v2 run, a worked example the 3B model was copying into
   its answers was removed from v2; v2 was not rerun. No prompt was tuned on eval results.
 * Some 7B answers end with a stray `NOT_IN_CORPUS` after a real answer; they are scored as
-  answers.
+  answers (the parser is fixed for future runs, see "Parser fix" below).
 * With 6 unanswerable items, "6/6" has a wide uncertainty; more unanswerable items are needed.
 
 ### Human grading of the 7B answers
@@ -124,8 +124,44 @@ What the grading shows:
 * Q014: the cited page (TO_004 p.124) is a valid different source; with it, the 7B cites a
   right page for 25 of 36 items, like the extractive baseline.
 * 11 answers end with a stray `NOT_IN_CORPUS` after real content; Q019 is a refusal written
-  as "Non_in_corpus" that the parser did not catch. Both are parsing issues to fix.
+  as "Non_in_corpus" that the parser did not catch. Both are parsing issues, fixed for future
+  runs (see below).
 
 Gold-set updates proposed by the author for a later version (this run is not re-scored):
 Q011 (widen the expected answer), Q014 (add `TO_004:124` to `alt_sources`), Q036 (the pact was
 signed on 15 and 16 October).
+
+### Parser fix for the abstention marker (2026-12-14, applies to future runs)
+
+`clean_model_output` in `src/pfpl/rag/generate.py` now reads the model output as follows:
+
+* abstention only when the marker comes first, or after a short preamble with no citation
+  ("Non lo so (NOT_IN_CORPUS)"); case and separators are ignored ("Non_in_corpus");
+* when a real answer comes before the marker, the answer is kept and the marker plus anything
+  after it (often a note on an unused passage, with its citation) is removed; the eval output
+  gets a `stray_marker` column so this stays visible.
+
+Checked offline on the 44 saved 7B answers (no model rerun): 11 answers lose a stray marker
+(10 bare trailing markers plus Q015, where the marker is followed by a note citing TO_004
+p.101) and 12 outputs are read as abstentions (the 8 unanswerable items, Q030, Q031, Q033 and
+now Q019). On a rerun, wrong abstentions for the 7B with prompt v1 would therefore read 4/36
+instead of 3/36, and citation precision may change slightly because citations written after
+the marker are no longer counted. The numbers above are left as they were measured.
+The prompt was not changed: prompt v1 asks the model to say what is missing, which is the
+likely cause of the trailing marker.
+
+## Gold-set changes
+
+The tables above were scored on gold set **v1.0** and are not re-scored. Changes since then
+are logged here and in the `notes` column of `rag_eval_set.csv`.
+
+| version | date | qid | change | reason |
+|---|---|---|---|---|
+| v1.1 | 2026-12-14 | Q011 | expected answer widened with the RePoPP project at Porta Palazzo (same facts as the Q012 gold); `TO_004:151;TO_004:152` added to `alt_sources` | author's grading of the 7B run ("allargare la risposta attesa") |
+| v1.1 | 2026-12-14 | Q014 | `TO_004:124` added to `alt_sources` | the 7B cited it; the author judged it a valid different source (17 local organisations with the City and Torino Solidale) |
+| v1.1 | 2026-12-14 | Q036 | expected answer now "15 e 16 ottobre 2015" | author's note: the pact was signed on 15 and 16 October |
+
+Effect on metrics: Q014's new alt source makes the 7B "right page cited" count 25/36 instead
+of 24/36 when re-scored; Q011's alt sources can add retrieval and citation hits on TO_004.
+Items edited after seeing model outputs are a mild source of bias in favour of later runs;
+report v1.0 and v1.1 numbers separately.
