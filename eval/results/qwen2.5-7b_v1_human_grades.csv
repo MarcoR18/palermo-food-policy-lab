@@ -32,7 +32,7 @@ Q030,sbagliata,,False,False,qwen2.5:7b-instruct,v1
 Q031,sbagliata,,False,False,qwen2.5:7b-instruct,v1
 Q032,parzialmente giusta,menziona solo Milano,False,False,qwen2.5:7b-instruct,v1
 Q033,sbagliata,,False,False,qwen2.5:7b-instruct,v1
-Q034,,,False,False,qwen2.5:7b-instruct,v1
+Q034,sbagliata,indicatore errato (17 invece di 18),False,False,qwen2.5:7b-instruct,v1
 Q035,sbagliata,,False,False,qwen2.5:7b-instruct,v1
 Q036,parzialmente giusta,il MUFPP è stato firmato nei giorni 15 e 16 ottobre,False,False,qwen2.5:7b-instruct,v1
 Q037,giusta,,False,False,qwen2.5:7b-instruct,v1

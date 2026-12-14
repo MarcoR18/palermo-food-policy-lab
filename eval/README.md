@@ -101,14 +101,14 @@ Reading:
 ### Human grading of the 7B answers
 
 The author graded every 7B answer (prompt v1) as correct / partially correct / wrong; grades
-and notes are in `results/qwen2.5-7b_v1_human_grades.csv`. Q034 is not graded yet.
+and notes are in `results/qwen2.5-7b_v1_human_grades.csv`.
 
-| answerable items (n = 35 graded) | count | share (bootstrap 95% CI) |
+| answerable items (n = 36) | count | share (bootstrap 95% CI) |
 |---|---|---|
-| correct | 14 | 0.40 (0.26–0.57) |
-| partially correct | 13 | 0.37 |
-| wrong | 8 | 0.23 (0.09–0.37) |
-| correct or partially correct | 27 | 0.77 (0.63–0.91) |
+| correct | 14 | 0.39 (0.25–0.56) |
+| partially correct | 13 | 0.36 |
+| wrong | 9 | 0.25 (0.11–0.39) |
+| correct or partially correct | 27 | 0.75 (0.61–0.89) |
 
 All 8 unanswerable items were handled correctly ("not in the documents").
 
