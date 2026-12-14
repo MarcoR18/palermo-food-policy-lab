@@ -1,0 +1,45 @@
+qid,grade,note,trailing_nic,no_citation,model,prompt
+Q001,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q002,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q003,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q004,parzialmente giusta,"Hub ok, manca la TARI",False,False,qwen2.5:7b-instruct,v1
+Q005,parzialmente giusta,"dato 16.987.305 / 84% non in MI_007 p.1, senza fonte",True,True,qwen2.5:7b-instruct,v1
+Q006,parzialmente giusta,,True,False,qwen2.5:7b-instruct,v1
+Q007,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q008,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q009,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q010,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q011,parzialmente giusta,allargare la risposta attesa,True,False,qwen2.5:7b-instruct,v1
+Q012,giusta,,True,False,qwen2.5:7b-instruct,v1
+Q013,parzialmente giusta,manca riferimento a TOCC,True,False,qwen2.5:7b-instruct,v1
+Q014,parzialmente giusta,"manca Banco Alimentare; 17 org. da TO_004, fonte diversa",False,False,qwen2.5:7b-instruct,v1
+Q015,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q016,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q017,parzialmente giusta,manca proposta tavoli partecipati (p.20),True,False,qwen2.5:7b-instruct,v1
+Q018,sbagliata,"generica, nessuna iniziativa nominata",True,False,qwen2.5:7b-instruct,v1
+Q019,sbagliata,"rifiuto errato, ha letto il sommario",True,False,qwen2.5:7b-instruct,v1
+Q020,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q021,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q022,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q023,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q024,parzialmente giusta,manca stagionalità; ripete la domanda,False,False,qwen2.5:7b-instruct,v1
+Q025,parzialmente giusta,risposta troppo estesa; senza fonte,True,False,qwen2.5:7b-instruct,v1
+Q026,parzialmente giusta,"descrive il problema, non le misure",False,False,qwen2.5:7b-instruct,v1
+Q027,giusta,,True,False,qwen2.5:7b-instruct,v1
+Q028,parzialmente giusta,cita soltanto Milano,True,False,qwen2.5:7b-instruct,v1
+Q029,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q030,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q031,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q032,parzialmente giusta,menziona solo Milano,False,False,qwen2.5:7b-instruct,v1
+Q033,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q034,,,False,False,qwen2.5:7b-instruct,v1
+Q035,sbagliata,,False,False,qwen2.5:7b-instruct,v1
+Q036,parzialmente giusta,il MUFPP è stato firmato nei giorni 15 e 16 ottobre,False,False,qwen2.5:7b-instruct,v1
+Q037,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q038,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q039,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q040,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q041,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q042,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q043,giusta,,False,False,qwen2.5:7b-instruct,v1
+Q044,giusta,,False,False,qwen2.5:7b-instruct,v1
