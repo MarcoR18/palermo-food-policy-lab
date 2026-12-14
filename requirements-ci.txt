@@ -1,0 +1,18 @@
+# Lightweight dependency set for continuous integration (GitHub Actions).
+# Same as requirements.txt minus the heavy/optional parts that the tests never load:
+# sentence-transformers (pulls PyTorch, ~GBs) and jupyterlab.
+geopandas>=1.0
+pyogrio>=0.9
+shapely>=2.0
+pandas>=2.2
+requests>=2.32
+pyyaml>=6.0
+openpyxl>=3.1
+osmnx>=2.0
+networkx>=3.3
+scipy>=1.11
+matplotlib>=3.9
+pypdf[crypto]>=5.0
+rank-bm25>=0.2
+pytest>=8.0
+ruff>=0.6

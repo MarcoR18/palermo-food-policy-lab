@@ -19,3 +19,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Pyflakes (F) + pycodestyle (E, W): real bugs and basic style, stable across ruff versions.
+select = ["E", "F", "W"]

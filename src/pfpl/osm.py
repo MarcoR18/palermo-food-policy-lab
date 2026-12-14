@@ -265,7 +265,9 @@ def download(cfg: OsmConfig, out_dir: str | Path, clip: bool = True) -> dict[str
         "n_pois_final": int(len(pois)),
         "counts_by_category": pois["category"].value_counts().to_dict() if len(pois) else {},
         "share_with_name": float(pois["name"].notna().mean()) if len(pois) else None,
-        "share_with_opening_hours": float(pois["opening_hours"].notna().mean()) if len(pois) else None,
+        "share_with_opening_hours": (
+            float(pois["opening_hours"].notna().mean()) if len(pois) else None
+        ),
         "overpass_endpoint": cfg.last_endpoint,
         "query": query,
     }

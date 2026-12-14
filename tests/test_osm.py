@@ -70,7 +70,11 @@ def test_download_end_to_end(tmp_path, monkeypatch):
     meta = osm.download(CFG, tmp_path)
     assert meta["n_pois_classified"] == 5          # clothes dropped
     assert meta["n_pois_final"] == 3               # duplicate + outside removed
-    assert meta["counts_by_category"] == {"full_service_grocery": 1, "fresh_produce": 1, "market": 1}
+    assert meta["counts_by_category"] == {
+        "full_service_grocery": 1,
+        "fresh_produce": 1,
+        "market": 1,
+    }
     gdf = gpd.read_file(tmp_path / "palermo_food_retail_osm.gpkg", layer="food_retail")
     assert gdf.crs.to_epsg() == 4326 and len(gdf) == 3
 
