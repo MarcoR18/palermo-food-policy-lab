@@ -1,0 +1,7 @@
+# Development questions for prompt wording only (not in rag_eval_set.csv, never scored).
+# answerable
+Che cosa fa il Banco Alimentare della Lombardia per Milano?
+Che cos'è Nutrire Torino Metropolitana?
+# probably not in the corpus
+Quale budget ha stanziato Torino per la food policy nel 2030?
+Quanti orti urbani aveva Bari nel 2010?

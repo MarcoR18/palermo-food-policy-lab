@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,7 +50,9 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str) -> pd.DataFrame:
     r = cfg["retrieval"]
     for i, q in enumerate(ev.itertuples(), 1):
         info = analyse_query(q.question, cfg["city_aliases"], cfg["out_of_scope_places"])
+        t0 = time.perf_counter()
         ans = answer_question(q.question, index, cfg, info, backend)
+        seconds = time.perf_counter() - t0
         # retrieval is evaluated on a deeper list than the generator's context
         hits = ans.hits
         if ans.abstain_reason != "scope_guard":
@@ -76,6 +79,7 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str) -> pd.DataFrame:
             "citations": "; ".join(ans.citations),
             "abstained": ans.abstained,
             "abstain_reason": ans.abstain_reason,
+            "seconds": round(seconds, 1),
             "invalid_citations": ans.invalid_citations,
             "top_dense": max((h.dense for h in hits if not math.isnan(h.dense)), default=np.nan),
             "retrieved": "; ".join(h.cite for h in hits),
@@ -99,7 +103,8 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str) -> pd.DataFrame:
         rows.append(row)
         print(
             f"[{i}/{len(ev)}] {q.qid} "
-            f"{'ABSTAIN ' + ans.abstain_reason if ans.abstained else 'answered'}"
+            f"{'ABSTAIN ' + ans.abstain_reason if ans.abstained else 'answered'} {seconds:.0f}s",
+            flush=True,
         )
     return pd.DataFrame(rows)
 
@@ -224,12 +229,21 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", type=Path, default=ROOT / "eval" / "rag_eval_set.csv")
     ap.add_argument("--backend", choices=["extractive", "ollama"], default=None)
+    ap.add_argument("--model", help="Ollama model, overrides config")
+    ap.add_argument("--prompt", choices=["v1", "v2"], help="Ollama prompt version")
+    ap.add_argument("--qids", help="comma-separated subset of question ids")
     ap.add_argument("--ablation", action="store_true")
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument("--no-dense", action="store_true")
     a = ap.parse_args()
     cfg = load_config()
     backend = a.backend or cfg["generation"]["backend"]
+    g = cfg["generation"]
+    g["ollama_model"] = a.model or g["ollama_model"]
+    g["prompt_version"] = a.prompt or g.get("prompt_version", "v1")
+    run_name = backend
+    if backend == "ollama":
+        run_name += f"_{g['ollama_model'].replace(':', '-')}_{g['prompt_version']}"
     if not a.eval.exists():
         print(
             f"{a.eval} not found: copy eval/rag_eval_set.template.csv to eval/rag_eval_set.csv"
@@ -237,10 +251,13 @@ def main() -> int:
         )
         a.eval = ROOT / "eval" / "rag_eval_set.template.csv"
     ev = read_csv_any(a.eval, dtype=str).fillna("")
+    if a.qids:
+        ev = ev[ev.qid.isin(a.qids.split(","))]
+        run_name += "_subset"
     index = open_index(cfg, dense=not a.no_dense)
     items = run(ev, index, cfg, backend)
 
-    od = out_dir(cfg) / "eval" / backend
+    od = out_dir(cfg) / "eval" / run_name
     od.mkdir(parents=True, exist_ok=True)
     cols = RET_COLS + ANS_COLS + ["abstention"]
     summ = E.summarise(items, cols)
@@ -254,7 +271,7 @@ def main() -> int:
     if abl is not None:
         abl.to_csv(od / "retrieval_ablation.csv", index=False)
     meta = {
-        "backend": backend,
+        "backend": run_name,
         "time": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "n_items": len(items),
         "n_answerable": int(items.answerable.sum()),
