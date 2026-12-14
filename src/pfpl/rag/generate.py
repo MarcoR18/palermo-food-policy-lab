@@ -98,7 +98,7 @@ def extractive_answer(
     return Answer(question, text, [h.cite for *_, h in chosen], hits=hits, backend="extractive")
 
 
-PROMPT = """Sei un assistente che analizza documenti pubblici di food policy urbane.
+PROMPT_V1 = """Sei un assistente che analizza documenti pubblici di food policy urbane.
 Rispondi alla DOMANDA usando SOLO i PASSAGGI numerati qui sotto.
 Regole:
 - Ogni frase della risposta deve terminare con la citazione del passaggio usato, nel formato [n].
@@ -112,6 +112,32 @@ PASSAGGI:
 
 DOMANDA: {question}
 RISPOSTA:"""
+
+# v2: strict abstention, written before any run on the eval set and adjusted only on
+# development questions that are not in it (eval/dev_questions.txt): the question comes first
+# and again at the end, the check on the specific detail asked is explicit, partial answers are
+# no longer encouraged and only the passages actually used may be cited. A first version had a
+# worked example ("istituito nel 2021 [3]") that the 3B model copied into answers: removed.
+PROMPT_V2 = """Rispondi a una DOMANDA su documenti di food policy usando SOLO i PASSAGGI numerati.
+
+DOMANDA: {question}
+
+PASSAGGI:
+{context}
+
+Istruzioni:
+- Se nessun passaggio dice in modo esplicito proprio ciò che la DOMANDA chiede (stessa città,
+  stesso periodo, stesso dato), oppure se la DOMANDA dà per vero un fatto che i passaggi non
+  confermano, scrivi soltanto: NOT_IN_CORPUS
+- Altrimenti scrivi una o due frasi brevi in italiano. Riporta numeri, date e nomi esattamente
+  come nei passaggi. Chiudi ogni frase con il numero tra parentesi quadre del solo passaggio
+  da cui l'hai presa, nel formato [n].
+- Non elencare passaggi che non hai usato e non usare conoscenze esterne.
+
+DOMANDA: {question}
+RISPOSTA:"""
+
+PROMPTS = {"v1": PROMPT_V1, "v2": PROMPT_V2}
 
 
 def build_context(hits: list[Hit], n: int) -> str:
@@ -140,13 +166,14 @@ def ollama_answer(
     model: str,
     temperature: float = 0.0,
     n_ctx: int = 6,
-    timeout: int = 300,
+    timeout: int = 1800,
+    prompt_version: str = "v1",
 ) -> Answer:
     if not hits:
         return Answer(
             question, NOT_IN_CORPUS, abstained=True, abstain_reason="no_hits", backend="ollama"
         )
-    prompt = PROMPT.format(context=build_context(hits, n_ctx), question=question)
+    prompt = PROMPTS[prompt_version].format(context=build_context(hits, n_ctx), question=question)
     r = requests.post(
         f"{url.rstrip('/')}/api/generate",
         timeout=timeout,
@@ -154,12 +181,13 @@ def ollama_answer(
             "model": model,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": temperature, "num_ctx": 8192},
+            "keep_alive": "30m",
+            "options": {"temperature": temperature, "num_ctx": 8192, "num_predict": 400, "seed": 0},
         },
     )
     r.raise_for_status()
     text = r.json().get("response", "").strip()
-    if NOT_IN_CORPUS in text[:40]:
+    if re.sub(r"\[[\d\s,]*\]", "", text).strip().startswith(NOT_IN_CORPUS):
         return Answer(
             question,
             NOT_IN_CORPUS,
@@ -209,6 +237,7 @@ def answer_question(
             g["ollama_model"],
             g["temperature"],
             g["max_context_passages"],
+            prompt_version=g.get("prompt_version", "v1"),
         )
     else:
         a = extractive_answer(question, hits, abstain_min_dense=g["abstain_min_dense"])

@@ -62,3 +62,38 @@ author. No threshold or parameter was tuned on it.
 Both abstentions come from the out-of-scope city rule, so the system does not yet recognise
 on its own when the corpus lacks an answer. The extractive backend copies sentences rather
 than composing answers, which explains the low number match.
+
+## Local LLM comparison (Ollama, CPU only)
+
+Same 44 items and the same hybrid retrieval; only the answer writer changes. Run on a laptop
+with an Intel i5-1135G7, 16 GB RAM and no dedicated GPU. Abstentions on answerable items count
+as misses (`scripts/compare_runs.py`).
+
+| | extractive | qwen2.5 7B, prompt v1 | qwen2.5 3B, prompt v1 | qwen2.5 3B, prompt v2 |
+|---|---|---|---|---|
+| Right page cited | 25/36 | 24/36 | 18/36 | 4/36 |
+| Citation precision (answered) | 0.42 | 0.65 | 0.59 | 0.67 |
+| All gold numbers in the answer | 4/22 | 5/22 | 2/22 | 2/22 |
+| Token F1 (answered) | 0.12 | 0.28 | 0.18 | 0.28 |
+| Wrong abstention on answerable | 0/36 | 3/36 | 14/36 | 30/36 |
+| Abstains on unanswerable (by the model, scope rule excluded) | 0/6 | 6/6 | 6/6 | 6/6 |
+| Seconds per question (median) | <1 | 106 | 45 | 58 |
+
+Reading:
+
+* The 7B model keeps the retriever's citation recall, cites more precisely and is the only
+  setup that both answers almost everything answerable and refuses all six unanswerable
+  questions that reach it. It is the best backend here, at about 75 minutes for 44 questions.
+* The 3B model is too small: with the original prompt many "answers" are only lists of
+  citations; with the strict prompt (v2) it refuses almost everything.
+* A first reading of the 7B answers (not yet graded item by item by the author) finds about a
+  third with a real error: wrong indicator number (Q034), wrong deliberation (Q009), "yes" where
+  the city only started the process (Q016), seven categories instead of six (Q035). Fluent
+  answers are not necessarily correct, so `human_correct` must be graded before any claim of
+  answer accuracy.
+* Prompt v1 is the original one; v2 was written before the runs and checked only on
+  `dev_questions.txt`. After the first v2 run, a worked example the 3B model was copying into
+  its answers was removed from v2; v2 was not rerun. No prompt was tuned on eval results.
+* Some 7B answers end with a stray `NOT_IN_CORPUS` after a real answer; they are scored as
+  answers.
+* With 6 unanswerable items, "6/6" has a wide uncertainty; more unanswerable items are needed.
