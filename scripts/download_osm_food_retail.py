@@ -29,7 +29,9 @@ from pfpl.osm import OsmConfig, build_poi_query, download  # noqa: E402
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--config", default=ROOT / "config" / "osm_food_tags.yaml", type=Path)
     ap.add_argument("--out", default=ROOT / "data" / "raw" / "osm", type=Path)
     ap.add_argument("--no-clip", action="store_true", help="Do not clip points to the boundary")

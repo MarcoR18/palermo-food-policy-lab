@@ -1,5 +1,7 @@
 # Palermo Food Policy Lab
 
+[![tests](https://github.com/MarcoR18/palermo-food-policy-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/MarcoR18/palermo-food-policy-lab/actions/workflows/tests.yml)
+
 Open-data portfolio project with two strands:
 
 1. **Food access in Palermo** – a geospatial pipeline on OpenStreetMap food retail and ISTAT
@@ -56,6 +58,11 @@ municipal acts). No Google Places, no proprietary data.
 └── tests/                          # offline tests (Overpass mocked)
 ```
 
+Continuous integration: `.github/workflows/tests.yml` runs `ruff check` and `pytest`
+(Python 3.10 and 3.12) on every push and pull request, installing the lighter
+`requirements-ci.txt` (no PyTorch / sentence-transformers). CI checks the code only: it does
+not download OSM/ISTAT data, policy documents or models, so it does not re-run the analysis.
+
 ## Quick start
 
 ```bash
@@ -68,6 +75,7 @@ python scripts/download_osm_food_retail.py
 
 # 2. Checks
 pytest
+ruff check .
 python scripts/validate.py eval eval/rag_eval_set.template.csv
 ```
 

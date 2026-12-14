@@ -313,7 +313,10 @@ def test_read_csv_any_handles_excel_semicolon_cp1252(tmp_path):
 def test_split_sentences_keeps_legal_abbreviations():
     from pfpl.rag.generate import split_sentences
 
-    s = "Consulta istituita con Deliberazione n. 38 del 27 aprile 2021. Tiene insieme oggi 205 realtà."
+    s = (
+        "Consulta istituita con Deliberazione n. 38 del 27 aprile 2021. "
+        "Tiene insieme oggi 205 realtà."
+    )
     assert split_sentences(s) == [
         "Consulta istituita con Deliberazione n. 38 del 27 aprile 2021.",
         "Tiene insieme oggi 205 realtà.",

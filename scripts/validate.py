@@ -1,10 +1,11 @@
 #!/usr/bin/env python
 """Validate project tables.
 
-    python scripts/validate.py eval   eval/rag_eval_set.template.csv            # structure
-    python scripts/validate.py eval   eval/rag_eval_set.csv --strict            # before running evals
+    python scripts/validate.py eval eval/rag_eval_set.template.csv         # structure
+    python scripts/validate.py eval eval/rag_eval_set.csv --strict         # before evals
     python scripts/validate.py population data/processed/population_by_zone.csv
-    python scripts/validate.py manifest data/raw/docs/corpus_manifest.csv --eval-set eval/rag_eval_set.csv
+    python scripts/validate.py manifest data/raw/docs/corpus_manifest.csv \
+        --eval-set eval/rag_eval_set.csv
 """
 
 from __future__ import annotations
