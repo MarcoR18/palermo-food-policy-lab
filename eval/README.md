@@ -159,9 +159,10 @@ are logged here and in the `notes` column of `rag_eval_set.csv`.
 |---|---|---|---|---|
 | v1.1 | 2026-12-14 | Q011 | expected answer widened with the RePoPP project at Porta Palazzo (same facts as the Q012 gold); `TO_004:151;TO_004:152` added to `alt_sources` | author's grading of the 7B run ("allargare la risposta attesa") |
 | v1.1 | 2026-12-14 | Q014 | `TO_004:124` added to `alt_sources` | the 7B cited it; the author judged it a valid different source (17 local organisations with the City and Torino Solidale) |
-| v1.1 | 2026-12-14 | Q036 | expected answer now "15 e 16 ottobre 2015" | author's note: the pact was signed on 15 and 16 October |
+| v1.1 | 2026-12-14 | Q036 | expected answer now "15 e 16 ottobre 2015"; `RM_001:4` (page with both days) added to `alt_sources` | author's note: the pact was signed on 15 and 16 October |
 
 Effect on metrics: Q014's new alt source makes the 7B "right page cited" count 25/36 instead
-of 24/36 when re-scored; Q011's alt sources can add retrieval and citation hits on TO_004.
+of 24/36 when re-scored, and Q036's new alt source RM_001:4 (also cited by the 7B) may add
+one more; Q011's alt sources can add retrieval and citation hits on TO_004.
 Items edited after seeing model outputs are a mild source of bias in favour of later runs;
 report v1.0 and v1.1 numbers separately.
