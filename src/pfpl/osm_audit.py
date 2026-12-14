@@ -451,13 +451,16 @@ _HTML = """<!DOCTYPE html>
 <div id="side"><b>Audit completezza OSM</b><br>
 <small>Clicca una sezione. Il cerchio è l'area da controllare. Conta solo i numeri.</small>
 <div id="detail"></div><hr><div id="list"></div><hr><div id="legend"></div>
-<small>Mappa © OpenStreetMap contributors</small></div>
+<small>Mappa © OpenStreetMap contributors © CARTO</small></div>
 <div id="map"></div>
 <script>
 const D = __DATA__;
 const map = L.map('map');
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  {maxZoom: 19, attribution: '© OpenStreetMap contributors'}).addTo(map);
+// tile.openstreetmap.org refuses requests without a Referer, which a page opened from disk
+// (file://) never sends ("Access blocked"): use CARTO's OSM-based tiles instead.
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+  {maxZoom: 20, subdomains: 'abcd',
+   attribution: '© OpenStreetMap contributors © CARTO'}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const list = document.getElementById('list');
 document.getElementById('legend').innerHTML = Object.keys(D.colors).map(c =>
