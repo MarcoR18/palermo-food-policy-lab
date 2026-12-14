@@ -37,6 +37,7 @@ class Answer:
     hits: list[Hit] = field(default_factory=list)
     invalid_citations: int = 0
     backend: str = ""
+    stray_marker: bool = False  # the model appended NOT_IN_CORPUS after a real answer
 
     def render(self) -> str:
         lines = [self.answer]
@@ -159,6 +160,36 @@ def parse_citations(text: str, hits: list[Hit], n_ctx: int) -> tuple[list[str], 
     return cites, invalid
 
 
+# NOT_IN_CORPUS as models actually write it: "NOT_IN_CORPUS", "Non_in_corpus", "not in corpus"
+ABSTAIN_MARKER = re.compile(r"\bNO[NT][\s_-]*IN[\s_-]*CORPUS\b", re.IGNORECASE)
+BRACKETS = re.compile(r"\[[^\]]*\]")
+MAX_ABSTAIN_PREFIX_WORDS = 5
+
+
+def clean_model_output(text: str) -> tuple[str, bool, bool]:
+    """Separate a real answer from the abstention marker.
+
+    Returns ``(text, abstained, stray_marker)``.
+
+    * The output is an abstention only when the marker comes first (citation brackets aside),
+      or after a short preamble with no citation (e.g. ``"Non lo so (NOT_IN_CORPUS)"``).
+      Anything written after it, such as a note on why a passage is not relevant, is dropped.
+    * When a real answer comes before the marker, the answer is kept and the marker and
+      everything after it (often a note on an unused passage) are removed; ``stray_marker``
+      records that this happened. Prompt v1 asks the model to say what is missing, which is
+      the likely cause of the trailing marker.
+    """
+    text = text.strip()
+    m = ABSTAIN_MARKER.search(text)
+    if not m:
+        return text, False, False
+    before = text[: m.start()]
+    words = re.findall(r"\w+", BRACKETS.sub(" ", before))
+    if not words or (not BRACKETS.search(before) and len(words) <= MAX_ABSTAIN_PREFIX_WORDS):
+        return NOT_IN_CORPUS, True, False
+    return before.rstrip(" \t\n([{—–-:;,"), False, True
+
+
 def ollama_answer(
     question: str,
     hits: list[Hit],
@@ -186,8 +217,8 @@ def ollama_answer(
         },
     )
     r.raise_for_status()
-    text = r.json().get("response", "").strip()
-    if re.sub(r"\[[\d\s,]*\]", "", text).strip().startswith(NOT_IN_CORPUS):
+    text, abstained, stray = clean_model_output(r.json().get("response", ""))
+    if abstained:
         return Answer(
             question,
             NOT_IN_CORPUS,
@@ -206,7 +237,15 @@ def ollama_answer(
         )
 
     text = re.sub(r"\[(\d+(?:\s*,\s*\d+)*)\]", sub, text)
-    return Answer(question, text, cites, hits=hits, invalid_citations=invalid, backend="ollama")
+    return Answer(
+        question,
+        text,
+        cites,
+        hits=hits,
+        invalid_citations=invalid,
+        backend="ollama",
+        stray_marker=stray,
+    )
 
 
 def answer_question(

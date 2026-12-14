@@ -81,6 +81,7 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str) -> pd.DataFrame:
             "abstain_reason": ans.abstain_reason,
             "seconds": round(seconds, 1),
             "invalid_citations": ans.invalid_citations,
+            "stray_marker": ans.stray_marker,
             "top_dense": max((h.dense for h in hits if not math.isnan(h.dense)), default=np.nan),
             "retrieved": "; ".join(h.cite for h in hits),
             "human_correct": "",

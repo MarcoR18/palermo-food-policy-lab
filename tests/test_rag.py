@@ -16,7 +16,9 @@ from pfpl.rag import evaluate as E  # noqa: E402
 from pfpl.rag.generate import (  # noqa: E402
     NOT_IN_CORPUS,
     answer_question,
+    clean_model_output,
     extractive_answer,
+    ollama_answer,
     parse_citations,
 )
 from pfpl.rag.mufpp import build_matrix, cohen_kappa, coverage, score_human  # noqa: E402
@@ -209,6 +211,77 @@ def test_parse_citations_drops_invalid(index):
     hits = index.search("Consiglio del Cibo", 2)
     cites, invalid = parse_citations("Il Consiglio esiste [1]. Altro [7].", hits, n_ctx=2)
     assert cites == [hits[0].cite] and invalid == 1
+
+
+# Outputs modelled on real qwen2.5 7B answers (eval run of 2026-12-14).
+STRAY_MARKER_OUTPUTS = [
+    # real answer, then a bare trailing marker (10 of 36 answers in that run)
+    "Il Comune ha introdotto una riduzione della TARI per chi dona [2]. NOT_IN_CORPUS",
+    # real answer without citations, then the marker
+    "Milano Ristorazione fornisce circa 85.000 pasti al giorno nelle scuole. NOT_IN_CORPUS",
+    # real answer, then the marker and a note on an unused passage
+    "Stoviglie riutilizzabili e prodotti biologici [1]. NOT_IN_CORPUS [4] non aggiunge "
+    "informazioni specifiche sui criteri.",
+]
+ABSTENTION_OUTPUTS = [
+    "NOT_IN_CORPUS",
+    "  NOT_IN_CORPUS.\n",
+    "[3] NOT_IN_CORPUS",
+    "Non lo so (NOT_IN_CORPUS)",
+    # refusal written in mixed case, with a note and a second marker (Q019 in that run)
+    "Non_in_corpus [4] descrive il sommario del documento senza specificare misure. NOT_IN_CORPUS",
+    "not in corpus",
+]
+
+
+@pytest.mark.parametrize("raw", STRAY_MARKER_OUTPUTS)
+def test_trailing_marker_after_real_answer_is_removed(raw):
+    text, abstained, stray = clean_model_output(raw)
+    assert not abstained and stray
+    assert "CORPUS" not in text.upper() and "non aggiunge" not in text
+    assert len(text.split()) >= 5
+
+
+@pytest.mark.parametrize("raw", ABSTENTION_OUTPUTS)
+def test_marker_alone_is_an_abstention(raw):
+    assert clean_model_output(raw) == (NOT_IN_CORPUS, True, False)
+
+
+def test_answer_without_marker_is_unchanged():
+    raw = "Il Consiglio del Cibo è stato istituito nel 2021 [1]."
+    assert clean_model_output(raw) == (raw, False, False)
+
+
+def test_ollama_answer_drops_marker_and_citations_after_it(index, monkeypatch):
+    hits = index.search("Consiglio del Cibo", 2)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"response": "Il Consiglio esiste [1]. NOT_IN_CORPUS [2] non è pertinente."}
+
+    monkeypatch.setattr("pfpl.rag.generate.requests.post", lambda *a, **k: FakeResponse())
+    a = ollama_answer("Consiglio del Cibo?", hits, "http://localhost:11434", "m", n_ctx=2)
+    assert not a.abstained and a.stray_marker
+    assert a.citations == [hits[0].cite]
+    assert a.answer == f"Il Consiglio esiste [{hits[0].cite}]."
+
+
+def test_ollama_answer_abstains_on_marker(index, monkeypatch):
+    hits = index.search("Consiglio del Cibo", 2)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"response": "Non_in_corpus"}
+
+    monkeypatch.setattr("pfpl.rag.generate.requests.post", lambda *a, **k: FakeResponse())
+    a = ollama_answer("Consiglio del Cibo?", hits, "http://localhost:11434", "m", n_ctx=2)
+    assert a.abstained and a.abstain_reason == "model" and a.answer == NOT_IN_CORPUS
 
 
 # ------------------------------------------------------------------ evaluation
