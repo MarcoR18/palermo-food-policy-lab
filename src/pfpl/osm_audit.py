@@ -258,8 +258,8 @@ def instructions(cfg: AuditConfig) -> list[str]:
     return [
         "COME CONTROLLARE UNA SEZIONE (circa 5 minuti)",
         "",
-        f"1. Apri la mappa del kit con 'python scripts/osm_audit_map.py' e clicca la sezione: vedi il cerchio di "
-        f"{r} m e i negozi che OpenStreetMap conosce.",
+        "1. Apri la mappa del kit con 'python scripts/osm_audit_map.py' e clicca la sezione: "
+        f"vedi il cerchio di {r} m e i negozi che OpenStreetMap conosce.",
         "2. Clicca 'Google Maps' nella riga della sezione (o i pulsanti di ricerca nel kit): la "
         "mappa si apre centrata sul cerchio.",
         f"3. Cerca, una alla volta, queste parole: {terms}.",
