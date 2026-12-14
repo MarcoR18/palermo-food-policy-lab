@@ -27,3 +27,4 @@
 | 23 | Gold candidates found with BM25 + regex, not with the hybrid retriever | limits the bias of building the gold set with the system under test |
 | 24 | MUFPP matrix = similarity screening + human review, agreement reported (kappa) | similarity ≠ policy adoption; only reviewed cells are findings |
 | 25 | MUFPP indicator titles copied verbatim from the official site; Italian search terms kept in a separate field | official wording stays traceable; search aids are clearly ours |
+| 26 | OSM completeness measured by a desk audit of 30 random sections (+8 food-desert), 200 m circles, counts only | gives a measured, not assumed, limit; Google Maps only as the author's manual check, nothing copied into the repo |

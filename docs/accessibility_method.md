@@ -58,8 +58,8 @@ the aggregation and the food-desert rule.
 ## Limits and risks
 
 * **OSM completeness** is the main threat: under-mapped small shops and street markets inflate
-  distances, likely more in peripheral and poorer areas. A manual audit of a random sample of
-  sections (roadmap) is needed before publishing city-level numbers; report the
+  distances, likely more in peripheral and poorer areas. A desk audit of a random sample of
+  sections ([`osm_audit.md`](osm_audit.md)) measures it before city-level numbers are published; report the
   `share_with_name` / `opening_hours` proxies from the OSM metadata next to the results.
 * **Boundary effect**: the network is buffered by 1.5 km but outlets are clipped to the
   municipality, so residents near Monreale/Villabate/Isola delle Femmine may look worse off

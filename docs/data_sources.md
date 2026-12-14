@@ -10,7 +10,7 @@
 | FAO – MUFPP Monitoring Framework (2019) and handbook (2021) | the 44 indicators | CC BY-NC-SA 3.0 IGO | openknowledge.fao.org |
 
 ## Known limits and risks
-* **OSM completeness** varies by neighbourhood; small shops (alimentari, street markets) are typically under-mapped, which biases access measures *against* poorer areas. Mitigate: report `share_with_name`/`opening_hours`, compare counts with an independent source (e.g. Camera di Commercio ATECO 47.1–47.2 aggregates if public), manual audit of a random sample of sections.
+* **OSM completeness** varies by neighbourhood; small shops (alimentari, street markets) are typically under-mapped, which biases access measures *against* poorer areas. Mitigate: report `share_with_name`/`opening_hours`, compare counts with an independent source (e.g. Camera di Commercio ATECO 47.1–47.2 aggregates if public), desk audit of a random sample of sections (`docs/osm_audit.md`; Google Maps used only as the author's manual check, counts only).
 * **Mercati storici** (Ballarò, Capo, Vucciria) may be mapped as areas or streets, not as `amenity=marketplace`: check manually.
 * **ISTAT 2021/2023 section data**: fictitious sections (`888888x` homeless, `999999x` disputed areas) must be excluded; variable codes differ from 2011 – always check the record layout. Comparability with 2011 is not guaranteed (ISTAT note).
 * **Policy corpus**: unbalanced across cities (Milano 10 documents, Torino 4); Bari's municipal food policy is a 2025 *draft*, its adopted food policy is the Città Metropolitana's (different level). Municipal portals move files (old Milano links now 404): use `landing_page` in the manifest. `foodpolicymilano.org` is no longer an official site.
