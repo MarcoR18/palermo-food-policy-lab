@@ -258,8 +258,8 @@ def instructions(cfg: AuditConfig) -> list[str]:
     return [
         "COME CONTROLLARE UNA SEZIONE (circa 5 minuti)",
         "",
-        f"1. Apri la mappa del kit (osm_audit_map.html) e clicca la sezione: vedi il cerchio di "
-        f"{r} m e i negozi che OpenStreetMap conosce.",
+        "1. Apri la mappa del kit con 'python scripts/osm_audit_map.py' e clicca la sezione: "
+        f"vedi il cerchio di {r} m e i negozi che OpenStreetMap conosce.",
         "2. Clicca 'Google Maps' nella riga della sezione (o i pulsanti di ricerca nel kit): la "
         "mappa si apre centrata sul cerchio.",
         f"3. Cerca, una alla volta, queste parole: {terms}.",
@@ -451,16 +451,15 @@ _HTML = """<!DOCTYPE html>
 <div id="side"><b>Audit completezza OSM</b><br>
 <small>Clicca una sezione. Il cerchio è l'area da controllare. Conta solo i numeri.</small>
 <div id="detail"></div><hr><div id="list"></div><hr><div id="legend"></div>
-<small>Mappa © OpenStreetMap contributors © CARTO</small></div>
+<small>Mappa © OpenStreetMap contributors</small></div>
 <div id="map"></div>
 <script>
 const D = __DATA__;
 const map = L.map('map');
-// tile.openstreetmap.org refuses requests without a Referer, which a page opened from disk
-// (file://) never sends ("Access blocked"): use CARTO's OSM-based tiles instead.
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-  {maxZoom: 20, subdomains: 'abcd',
-   attribution: '© OpenStreetMap contributors © CARTO'}).addTo(map);
+// OSM tiles need a Referer: open this page through scripts/osm_audit_map.py (a local
+// server), not by double-clicking the file, or tiles show "Access blocked".
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {maxZoom: 19, attribution: '© OpenStreetMap contributors'}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const list = document.getElementById('list');
 document.getElementById('legend').innerHTML = Object.keys(D.colors).map(c =>

@@ -52,6 +52,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
+│   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
 │   ├── osm_audit_results.py        # completeness (recall, CI) and low-access sensitivity
 │   ├── download_policy_docs.py     # policy corpus from the manifest (hashes, pages, status)
 │   ├── build_rag_index.py          # extraction, page-level chunks, BM25 + embeddings
@@ -115,6 +116,7 @@ and `opening_hours`, a first proxy of mapping completeness.
 
 ```bash
 python scripts/osm_audit_sample.py        # sample + osm_audit_sheet.xlsx + osm_audit_map.html
+python scripts/osm_audit_map.py           # opens the map via a local server (Ctrl+C to stop)
 # fill the sheet by hand (counts only), then:
 python scripts/osm_audit_results.py --sensitivity
 ```
