@@ -1,0 +1,51 @@
+# OSM completeness audit (scripts/osm_audit_sample.py, scripts/osm_audit_results.py).
+# A desk-based check: the author compares, for a sample of census sections, the OSM food
+# outlets with what is visible on street-level imagery / web maps, and types COUNTS only.
+# Google Maps may be used for this manual, private check; nothing copied from Google
+# (names, positions, photos) goes into the repository: only aggregate counts and rates.
+
+seed: 20261214                # fixed: the same inputs always give the same sample
+
+sample:
+  n_random: 30                # stratified random sample of classified sections
+  n_desert: 8                 # extra sections drawn from the potential food deserts
+  # strata on the walking distance (m) to the nearest healthy_fresh OSM outlet:
+  # [0,300) [300,600) [600,1000) [1000, inf) -> centre, inner, outer, low access
+  strata_edges_m: [300, 600, 1000]
+  min_population: 20          # same rule as config/access.yaml (smaller sections unclassified)
+
+area:
+  radius_m: 200               # audit circle around the section's representative point
+  min_spacing_m: 400          # circles never overlap (no outlet is counted twice)
+
+# Audit categories = categories of config/osm_food_tags.yaml, with the words to search.
+categories:
+  full_service_grocery:
+    label: "Supermercato / discount"
+    search: ["supermercato", "discount"]
+  small_grocery:
+    label: "Alimentari / minimarket / salumeria"
+    search: ["alimentari", "minimarket", "salumeria"]
+  fresh_produce:
+    label: "Frutta e verdura"
+    search: ["frutta e verdura", "fruttivendolo"]
+  fresh_protein:
+    label: "Macelleria / pescheria / formaggi"
+    search: ["macelleria", "pescheria"]
+  bakery:
+    label: "Panificio / pasticceria"
+    search: ["panificio", "panetteria"]
+  market:
+    label: "Mercato rionale"
+    search: ["mercato"]
+  specialty:
+    label: "Bio / surgelati / altro alimentare"
+    search: ["surgelati", "prodotti biologici"]
+
+results:
+  bootstrap: 2000             # stratified cluster bootstrap over sections
+  ci: 0.95
+
+sensitivity:
+  draws: 40                   # recall draws per scenario (each = one Dijkstra on the city graph)
+  near_osm_radius_m: 300      # "near_osm" scenario: missing shops within this distance of a mapped one

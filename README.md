@@ -11,7 +11,9 @@ Open-data portfolio project with two strands:
    to the Milan Urban Food Policy Pact (MUFPP) indicators.
 
 Only open data and public documents are used (OSM – ODbL, ISTAT – CC BY 4.0, public
-municipal acts). No Google Places, no proprietary data.
+municipal acts). No Google Places API, no scraping, no proprietary data. Google Maps is used
+only by the author, by hand, to check OSM completeness; only aggregate counts reach the repo
+(see [`docs/osm_audit.md`](docs/osm_audit.md)).
 
 ## Repository layout
 
@@ -20,6 +22,7 @@ municipal acts). No Google Places, no proprietary data.
 ├── config/
 │   ├── osm_food_tags.yaml          # OSM tag -> food category mapping, study area, Overpass endpoints
 │   ├── access.yaml                 # walking-access parameters (speeds, thresholds, food-desert rule)
+│   ├── osm_audit.yaml              # completeness audit: sample size, seed, radius, categories
 │   ├── istat_variable_map.yaml     # raw ISTAT variable codes -> schema fields (2011 / 2021)
 │   ├── rag.yaml                    # RAG parameters (chunking, embedding model, LLM backend)
 │   └── mufpp_indicators.yaml       # the 44 MUFPP monitoring-framework indicators
@@ -32,6 +35,7 @@ municipal acts). No Google Places, no proprietary data.
 ├── docs/
 │   ├── decisions.md                # short design-decision log
 │   ├── accessibility_method.md     # access method, QA metrics, limits
+│   ├── osm_audit.md                # OSM completeness audit: design, metrics, limits
 │   ├── rag_method.md               # RAG + MUFPP matrix: method, metrics, limits
 │   └── data_sources.md             # sources, licences, known limits
 ├── eval/
@@ -47,6 +51,8 @@ municipal acts). No Google Places, no proprietary data.
 │   ├── download_walk_network.py    # osmnx pedestrian graph (boundary + 1.5 km buffer)
 │   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
+│   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
+│   ├── osm_audit_results.py        # completeness (recall, CI) and low-access sensitivity
 │   ├── download_policy_docs.py     # policy corpus from the manifest (hashes, pages, status)
 │   ├── build_rag_index.py          # extraction, page-level chunks, BM25 + embeddings
 │   ├── ask.py                      # question -> answer with [doc_id p.N] citations
@@ -105,6 +111,17 @@ Method, metrics and limits: [`docs/accessibility_method.md`](docs/accessibility_
 The OSM metadata file reports counts per category and the share of features with `name`
 and `opening_hours`, a first proxy of mapping completeness.
 
+### OSM completeness audit
+
+```bash
+python scripts/osm_audit_sample.py        # sample + osm_audit_sheet.xlsx + osm_audit_map.html
+# fill the sheet by hand (counts only), then:
+python scripts/osm_audit_results.py --sensitivity
+```
+
+Outputs in `data/processed/osm_audit/`; `audit_results.json` holds aggregate rates only.
+Both scripts accept `--demo`. Method and limits: [`docs/osm_audit.md`](docs/osm_audit.md).
+
 ### Food-policy RAG and MUFPP matrix
 
 Local and free: BM25 + `intfloat/multilingual-e5-small` embeddings on CPU; answers are
@@ -141,9 +158,9 @@ Optional local LLM: install Ollama, `ollama pull qwen2.5:7b-instruct`, then add
 - [x] Walking network (osmnx) and network distance from each section to nearest fresh-food outlet
 - [x] Access indicators per quartiere (population within 500 m / 1 km, 65+ share), food-desert flags, maps
 - [x] ISTAT 2021 variable codes in `config/istat_variable_map.yaml` (from the regional tracciato record)
-- [ ] First real run on Palermo data
+- [x] First real run on Palermo data
 - [ ] Outlets in the 1.5 km buffer outside the municipality (boundary effect)
-- [ ] OSM completeness audit (random sample of sections)
+- [ ] OSM completeness audit (random sample of sections): tooling ready, check in progress
 - [x] Policy corpus manifest (30 public documents) + download script with hashes
 - [x] Page-level chunking, hybrid retrieval (BM25 + multilingual embeddings, RRF), city routing
 - [x] Cited answers (extractive or local LLM via Ollama), abstention, scope guard
