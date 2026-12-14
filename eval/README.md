@@ -97,3 +97,35 @@ Reading:
 * Some 7B answers end with a stray `NOT_IN_CORPUS` after a real answer; they are scored as
   answers.
 * With 6 unanswerable items, "6/6" has a wide uncertainty; more unanswerable items are needed.
+
+### Human grading of the 7B answers
+
+The author graded every 7B answer (prompt v1) as correct / partially correct / wrong; grades
+and notes are in `results/qwen2.5-7b_v1_human_grades.csv`.
+
+| answerable items (n = 36) | count | share (bootstrap 95% CI) |
+|---|---|---|
+| correct | 14 | 0.39 (0.25–0.56) |
+| partially correct | 13 | 0.36 |
+| wrong | 9 | 0.25 (0.11–0.39) |
+| correct or partially correct | 27 | 0.75 (0.61–0.89) |
+
+All 8 unanswerable items were handled correctly ("not in the documents").
+
+What the grading shows:
+
+* The usual partial answer is incomplete rather than false: it covers one city of two (Q028,
+  Q032) or leaves out an element (Q004 TARI, Q013 TOCC, Q024 seasonality).
+* Q005: the figures 16,987,305 meals and 84% are not invented. They are on MI_008 p.81, the
+  third passage given to the model, which answered without citing it (a missing citation).
+  It is the only answer with no citation at all.
+* Q019: the refusal is a retrieval failure, not a model failure. The gold page (BA_001 p.8, or
+  BA_003 p.26) is not among the top 10 passages, so the model correctly saw no answer.
+* Q014: the cited page (TO_004 p.124) is a valid different source; with it, the 7B cites a
+  right page for 25 of 36 items, like the extractive baseline.
+* 11 answers end with a stray `NOT_IN_CORPUS` after real content; Q019 is a refusal written
+  as "Non_in_corpus" that the parser did not catch. Both are parsing issues to fix.
+
+Gold-set updates proposed by the author for a later version (this run is not re-scored):
+Q011 (widen the expected answer), Q014 (add `TO_004:124` to `alt_sources`), Q036 (the pact was
+signed on 15 and 16 October).
