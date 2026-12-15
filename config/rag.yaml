@@ -39,12 +39,12 @@ retrieval:
   top_k: 8                # passages passed to the generator
   city_filter: true       # restrict to the cities named in the question (+ MUFPP docs)
   per_city_quota: true    # comparison questions: interleave results city by city
-  # Optional second stage: a multilingual cross-encoder re-scores the best `pool` fused
-  # candidates (per city for comparison questions). Off until the retrieval comparison
-  # (scripts/eval_rag.py --retrieval-only) has been run on the user's machine; see
-  # docs/decisions.md. Alternative, slower and heavier (568M params): BAAI/bge-reranker-v2-m3
+  # Second stage: a multilingual cross-encoder re-scores the best `pool` fused candidates
+  # (per city for comparison questions). Switched on 2026-12-15 by the author after the
+  # retrieval comparison (eval/README.md, "Retrieval comparison"): Recall@5 28 -> 31 of 36.
+  # BAAI/bge-reranker-v2-m3 gave the same Recall@5/10, fewer first-rank hits, 18x slower.
   reranker:
-    enabled: false
+    enabled: true
     model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1   # 118M params, multilingual incl. IT
     # models compared by scripts/eval_rag.py --retrieval-only (loaded one at a time)
     compare_models:

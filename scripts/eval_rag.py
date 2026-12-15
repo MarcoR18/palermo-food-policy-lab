@@ -257,7 +257,8 @@ def ablation(
         kw = search_kwargs(cfg, rerank)
         kw.update(city_filter=routed, per_city_quota=routed)
         mets, secs = [], []
-        for q in ans.itertuples():
+        print(f"Retrieval: {name}", flush=True)
+        for j, q in enumerate(ans.itertuples(), 1):
             gold = E.parse_gold(pd.Series(q._asdict()))
             if not gold:
                 continue
@@ -274,6 +275,8 @@ def ablation(
             mets.append(E.retrieval_metrics(ranked, gold))
             ranks.setdefault(q.qid, {"qid": q.qid, "city": q.city, "question": q.question})
             ranks[q.qid][name] = E.first_gold_rank(ranked, gold)
+            if rerank:  # slow configurations: show progress
+                print(f"  [{j}/{len(ans)}] {q.qid} {secs[-1]:.1f}s", flush=True)
         if mets:
             m = pd.DataFrame(mets).mean().to_dict()
             out.append(
