@@ -56,6 +56,93 @@ manual count (no download, many hours, no city-wide picture).
      healthy/fresh places: all of them, confidence ≥ 0.5, ≥ 0.7, and 40 random draws where each
      place is kept with the checked reliability of its band.
 
+## Results (Palermo, run of 2026-12-15)
+
+Overture release as in `palermo_places_overture.meta.json`; OSM download of 2026-12-11.
+Only aggregate numbers are reported here.
+
+**City-wide overlap.** 41,137 Overture places in the municipality, 1,665 open food places
+after classification (74 more flagged closed and dropped); 572 OSM food outlets.
+
+| match radius | matched | OSM-only | Overture-only |
+|---|---:|---:|---:|
+| 25 m | 243 | 329 | 1,422 |
+| 50 m (main) | 292 | 280 | 1,373 |
+| 100 m | 368 | 204 | 1,297 |
+
+**Manual check.** 20 of 20 sections done; 81 Overture-only places inside the 200 m circles
+(13 sections had at least one, 7 had none, including all 4 food-desert sections).
+
+| verdict | places |
+|---|---:|
+| real food shop, same category | 27 |
+| real food shop, other category | 6 |
+| exists, not a food shop (bar, rosticceria, pastry shop, supplements...) | 11 |
+| closed or not there | 29 |
+| unsure (left out of the rates) | 8 |
+
+**Reliability of Overture-only places** (share that are real open food shops, 95% bootstrap CI
+over sections):
+
+| group | n | real food shop | 95% CI | right category |
+|---|---:|---:|---|---:|
+| all | 73 | 45.2% | 32.1 – 55.4% | 37.0% |
+| confidence 0.0–0.3 | 4 | 0.0% | – | 0.0% |
+| confidence 0.3–0.5 | 9 | 44.4% | 16.7 – 80.0% | 33.3% |
+| confidence 0.5–0.7 | 25 | 28.0% | 9.1 – 34.8% | 20.0% |
+| confidence 0.7–1.0 | 35 | 62.9% | 42.3 – 76.0% | 54.3% |
+| healthy/fresh categories | 18 | 77.8% | 62.5 – 93.8% | 77.8% |
+
+The 0.3–0.5 band scoring above 0.5–0.7 is noise from small numbers (9 places), not a finding.
+
+**OSM completeness (upper bound)**: OSM / (OSM + Overture-only × reliability).
+
+| category | OSM | est. real Overture-only | OSM completeness ≤ |
+|---|---:|---:|---:|
+| all food categories | 572 | 677 | 46% |
+| healthy/fresh | 304 | 235 | 56% |
+| full-service grocery | 164 | 84 | 66% |
+| market | 12 | 3 | 78% |
+| fresh produce | 53 | 38 | 58% |
+| bakery | 164 | 163 | 50% |
+| fresh protein | 75 | 109 | 41% |
+| small grocery | 102 | 254 | 29% |
+| specialty (organic, frozen) | 2 | 26 | 7% |
+
+**Low-access population share** (walking distance > 1 km to the nearest healthy/fresh outlet):
+
+| outlets used | low-access share |
+|---|---:|
+| OSM only (published first run) | 13.1% |
+| OSM + all Overture-only healthy/fresh places | 2.0% |
+| OSM + Overture-only, confidence ≥ 0.5 | 2.0% |
+| OSM + Overture-only, confidence ≥ 0.7 | 2.6% |
+| OSM + Overture-only kept at checked reliability (40 draws) | **4.2%** (5th–95th pct 3.1 – 6.0%) |
+
+**Reading.** OSM holds roughly half of Palermo's food shops (less for minimarkets), so the
+OSM-only low-access share of 13.1% is a strong overestimate. The best estimate is about 4%
+(3–6%) of residents more than 1 km on foot from a healthy/fresh food shop. Even the upper end
+is less than half of the OSM-only figure, so the conclusion does not depend on the width of
+the interval. Food-desert sections found with OSM alone should be read as candidates, not as
+findings.
+
+**Specific limits of this run**
+
+* 20 sections and 73 decided places: per-band intervals are wide.
+* None of the 4 food-desert sections in the sample had an Overture-only place inside its
+  circle, so the reliability applied in peripheral low-access areas is borrowed from the rest
+  of the city.
+* The optional count of shops missing from both sources was not filled: completeness figures
+  stay upper bounds and the low-access share may still be slightly overestimated.
+* One person checked all places, with Google Maps (pin, reviews, Street View) as the only
+  reference; listings and imagery can be months or years old. Rules used for borderline cases:
+  the activity at the Overture pin (about 30 m) counts, not search results elsewhere; "real"
+  needs no "permanently closed" label and a sign of activity in the last 1–2 years; the main
+  activity decides (bakery with deli = food; rosticceria, friggitoria, bar, pastry shop =
+  not food for this study).
+* The classifier put one supplements shop among small groceries; such errors are caught by
+  the check (verdict "not food") but still lower the measured reliability.
+
 ## Limits and risks
 
 * **Upper bound**: shops missing from both OSM and Overture are not counted, so true OSM
