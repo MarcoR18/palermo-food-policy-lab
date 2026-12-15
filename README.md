@@ -139,7 +139,21 @@ python scripts/build_mufpp_matrix.py
 ```
 
 Optional local LLM: install Ollama, `ollama pull qwen2.5:7b-instruct`, then add
-`--backend ollama` to `ask.py` / `eval_rag.py`. Method, metrics and limits:
+`--backend ollama` to `ask.py` / `eval_rag.py`. LLM answers are written one fact per line and
+checked in code (citation present, numbers found in the cited passage).
+
+Optional extras, all off by default:
+
+```bash
+python scripts/eval_rag.py --retrieval-only                 # compare retrieval incl. two rerankers
+python scripts/ask.py "..." --rerank                         # rerank candidates with a cross-encoder
+pip install anthropic                                        # optional API backend
+python scripts/eval_rag.py --backend anthropic --estimate-cost   # cost preview, sends nothing
+python scripts/eval_rag.py --backend anthropic               # stops before passing max_cost_usd
+```
+
+API keys are read from environment variables only. `--backend openai_compat` works with any
+OpenAI-compatible endpoint configured in `config/rag.yaml`. Method, metrics and limits:
 [`docs/rag_method.md`](docs/rag_method.md).
 
 ## Food categories (OSM)
@@ -166,6 +180,8 @@ Optional local LLM: install Ollama, `ollama pull qwen2.5:7b-instruct`, then add
 - [x] Policy corpus manifest (30 public documents) + download script with hashes
 - [x] Page-level chunking, hybrid retrieval (BM25 + multilingual embeddings, RRF), city routing
 - [x] Cited answers (extractive or local LLM via Ollama), abstention, scope guard
+- [ ] Reranker comparison, checked one-fact-per-line answers, optional API backends: code
+      ready, runs pending
 - [x] Evaluation script (retrieval, citations, abstention, bootstrap CIs, ablation)
 - [x] MUFPP indicator matrix (automatic screening + human-agreement scoring)
 - [ ] Download the corpus and build the index on real documents

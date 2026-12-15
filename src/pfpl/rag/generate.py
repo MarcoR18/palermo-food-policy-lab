@@ -9,9 +9,14 @@ Backends
   machine. The prompt forces numbered citations [1], [2]... that are mapped back to
   ``doc_id p.N``; the model must answer ``NOT_IN_CORPUS`` when the passages do not contain
   the answer. Citations to passage numbers that were not provided are dropped and counted.
+* ``openai_compat`` (optional): any OpenAI-compatible chat endpoint (Mistral, Groq, Together,
+  OpenAI, Hugging Face, or a local server), configured by base URL, model and the name of the
+  environment variable that holds the key.
 * ``anthropic`` (optional): a Claude model through the Anthropic API. Same prompts and
   checks as ``ollama``; needs the ``anthropic`` package and credentials in the environment
   (``ANTHROPIC_API_KEY``), never in the repository. The exact model that answered is logged.
+
+Both API backends run under a hard spending cap (``generation.max_cost_usd``, see cost.py).
 
 Constrained mode (``generation.constrained``, LLM backends): the model writes one fact per
 line, each with a passage number; every line is then checked in code and dropped when it
@@ -25,11 +30,13 @@ Every answer also goes through the scope guard (questions about places outside t
 from __future__ import annotations
 
 import math
+import os
 import re
 from dataclasses import dataclass, field
 
 import requests
 
+from pfpl.rag.cost import ANTHROPIC_PRICES, CostGuard
 from pfpl.rag.pipeline import search_kwargs
 from pfpl.rag.retrieval import Hit, QueryInfo
 from pfpl.rag.text import tokenize
@@ -165,7 +172,8 @@ PASSAGGI:
 {context}
 
 Come scrivere la risposta:
-- Scrivi da 1 a 5 righe. Ogni riga inizia con "- " e contiene un solo fatto preso dai passaggi.
+- Scrivi al massimo 8 righe. Ogni riga inizia con "- " e contiene un solo fatto preso dai
+  passaggi (un elenco preso da un solo passaggio può stare in una riga).
 - Ogni riga finisce con il numero del passaggio da cui hai preso il fatto, tra parentesi
   quadre. Una riga senza numero viene cancellata.
 - Copia numeri, date, nomi e sigle esattamente come nel passaggio citato. Una riga con un
@@ -405,7 +413,12 @@ class ModelRefusal(RuntimeError):
 
 
 def anthropic_complete(
-    prompt: str, model: str, effort: str = "medium", max_tokens: int = 16000, client=None
+    prompt: str,
+    model: str,
+    effort: str = "medium",
+    max_tokens: int = 4000,
+    client=None,
+    guard: CostGuard | None = None,
 ) -> tuple[str, str]:
     """Return (output text, model id that answered) from the Anthropic Messages API.
 
@@ -414,6 +427,8 @@ def anthropic_complete(
     models do not accept them, so runs are not bit-for-bit repeatable (logged in the report).
     Server-side fallbacks are enabled: if the model declines on safety grounds, the API
     retries on a fallback model and `response.model` names the model that answered.
+    `max_tokens` bounds the output (thinking included), which is what makes the cost cap of
+    `guard` hard: the prompt is counted exactly (free endpoint) before it is sent.
     """
     if client is None:
         try:
@@ -421,18 +436,69 @@ def anthropic_complete(
         except ImportError as e:  # optional dependency
             raise SystemExit("The anthropic backend needs: pip install anthropic") from e
         client = anthropic.Anthropic()
+    messages = [{"role": "user", "content": prompt}]
+    if guard is not None:
+        n_in = client.messages.count_tokens(model=model, messages=messages).input_tokens
+        # a fallback model may answer: check against the dearest known price
+        guard.check("__dearest__", n_in, max_tokens)
     resp = client.beta.messages.create(
         model=model,
         max_tokens=max_tokens,
         output_config={"effort": effort},
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
-        messages=[{"role": "user", "content": prompt}],
+        messages=messages,
     )
+    if guard is not None:
+        u = resp.usage
+        n_in = (
+            (u.input_tokens or 0)
+            + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+            + (getattr(u, "cache_read_input_tokens", 0) or 0)
+        )
+        guard.add(resp.model, n_in, u.output_tokens or 0)
     if resp.stop_reason == "refusal":
         raise ModelRefusal(f"{resp.model} declined the request")
     text = "".join(b.text for b in resp.content if b.type == "text")
     return text, resp.model
+
+
+def openai_compat_complete(
+    prompt: str,
+    base_url: str,
+    model: str,
+    api_key: str | None = None,
+    max_tokens: int = 1500,
+    temperature: float = 0.0,
+    timeout: int = 600,
+    guard: CostGuard | None = None,
+) -> tuple[str, str]:
+    """Return (output text, model id) from any OpenAI-compatible chat endpoint
+    (``{base_url}/chat/completions``): Mistral, Groq, Together, OpenAI, Hugging Face
+    Inference Providers, or a local Ollama at http://localhost:11434/v1."""
+    if guard is not None:
+        # no free token counter on these APIs: about 1 token per 3 characters, rounded up
+        guard.check(model, len(prompt) // 3 + 50, max_tokens)
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    r = requests.post(
+        f"{base_url.rstrip('/')}/chat/completions",
+        headers=headers,
+        timeout=timeout,
+        json={
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        },
+    )
+    r.raise_for_status()
+    j = r.json()
+    if guard is not None:
+        u = j.get("usage") or {}
+        n_in = u.get("prompt_tokens", len(prompt) // 3 + 50)
+        guard.add(model, n_in, u.get("completion_tokens", max_tokens))
+    text = (j.get("choices") or [{}])[0].get("message", {}).get("content") or ""
+    return text, j.get("model", model)
 
 
 def finish_llm_answer(
@@ -512,6 +578,8 @@ def anthropic_answer(
     cities: list[str] | None = None,
     min_token_support: float = 0.0,
     client=None,
+    guard: CostGuard | None = None,
+    max_tokens: int = 4000,
 ) -> Answer:
     if not hits:
         return Answer(
@@ -519,7 +587,7 @@ def anthropic_answer(
         )
     prompt = build_prompt(question, hits, n_ctx, prompt_version, cities)
     try:
-        raw, model_id = anthropic_complete(prompt, model, effort, client=client)
+        raw, model_id = anthropic_complete(prompt, model, effort, max_tokens, client, guard)
     except ModelRefusal as e:
         return Answer(
             question,
@@ -535,6 +603,70 @@ def anthropic_answer(
     )
 
 
+def openai_compat_answer(
+    question: str,
+    hits: list[Hit],
+    base_url: str,
+    model: str,
+    api_key: str | None = None,
+    n_ctx: int = 6,
+    prompt_version: str = "v3",
+    constrained: bool = True,
+    cities: list[str] | None = None,
+    min_token_support: float = 0.0,
+    guard: CostGuard | None = None,
+    max_tokens: int = 1500,
+    temperature: float = 0.0,
+) -> Answer:
+    if not hits:
+        return Answer(
+            question,
+            NOT_IN_CORPUS,
+            abstained=True,
+            abstain_reason="no_hits",
+            backend="openai_compat",
+        )
+    prompt = build_prompt(question, hits, n_ctx, prompt_version, cities)
+    raw, model_id = openai_compat_complete(
+        prompt, base_url, model, api_key, max_tokens, temperature, guard=guard
+    )
+    return finish_llm_answer(
+        question,
+        raw,
+        hits,
+        n_ctx,
+        "openai_compat",
+        model_id,
+        constrained,
+        cities,
+        min_token_support,
+    )
+
+
+def make_guard(cfg: dict, backend: str) -> CostGuard | None:
+    """Spending cap for the API backends, from config/rag.yaml (generation.max_cost_usd)."""
+    g = cfg["generation"]
+    cap = float(g.get("max_cost_usd", 3.0))
+    if backend == "anthropic":
+        prices = dict(ANTHROPIC_PRICES)
+        prices["__dearest__"] = max(ANTHROPIC_PRICES.values(), key=lambda p: p[1])
+        return CostGuard(cap, prices)
+    if backend == "openai_compat":
+        oc = g.get("openai_compat") or {}
+        pin, pout = oc.get("price_in_usd_per_mtok"), oc.get("price_out_usd_per_mtok")
+        if pin is None or pout is None:
+            if "localhost" in str(oc.get("base_url", "")) or "127.0.0.1" in str(
+                oc.get("base_url", "")
+            ):
+                return None  # local server: nothing to pay
+            raise SystemExit(
+                "openai_compat: set price_in_usd_per_mtok and price_out_usd_per_mtok in "
+                "config/rag.yaml (from the provider's price page) so the cost cap can work"
+            )
+        return CostGuard(cap, {oc["model"]: (float(pin), float(pout))})
+    return None
+
+
 def answer_question(
     question: str,
     index,
@@ -542,7 +674,13 @@ def answer_question(
     info: QueryInfo,
     backend: str | None = None,
     rerank: bool | None = None,
+    guard: CostGuard | None = None,
 ) -> Answer:
+    """Retrieve, then answer with the configured backend.
+
+    For the API backends pass one `guard` for a whole run so the cap covers every question;
+    without it a guard with the configured cap is created for this question alone.
+    """
     backend = backend or cfg["generation"]["backend"]
     if info.out_of_scope and not info.cities:
         return Answer(
@@ -565,7 +703,27 @@ def answer_question(
         )
     elif backend == "anthropic":
         a = anthropic_answer(
-            question, hits, g["anthropic_model"], effort=g.get("anthropic_effort", "medium"), **llm
+            question,
+            hits,
+            g["anthropic_model"],
+            effort=g.get("anthropic_effort", "medium"),
+            guard=guard or make_guard(cfg, backend),
+            max_tokens=int(g.get("api_max_output_tokens", 4000)),
+            **llm,
+        )
+    elif backend == "openai_compat":
+        oc = g["openai_compat"]
+        key_env = oc.get("api_key_env") or ""
+        a = openai_compat_answer(
+            question,
+            hits,
+            oc["base_url"],
+            oc["model"],
+            os.environ.get(key_env) if key_env else None,
+            guard=guard or make_guard(cfg, backend),
+            max_tokens=int(oc.get("max_output_tokens", 1500)),
+            temperature=float(oc.get("temperature", 0.0)),
+            **llm,
         )
     else:
         a = extractive_answer(question, hits, abstain_min_dense=g["abstain_min_dense"])

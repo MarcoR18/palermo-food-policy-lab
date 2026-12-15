@@ -34,7 +34,13 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
    *City routing*: cities named in the question restrict the search; with several cities,
    results are interleaved city by city so each one is represented. MUFPP documents are added
    when the question mentions the Pact.
-4. **Generation** – two backends:
+   *Reranking (optional, `retrieval.reranker`)*: a multilingual cross-encoder re-scores the
+   best 30 fused candidates (per city for comparisons) and keeps the best `top_k`. Two models
+   are compared before one is switched on: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`
+   (118M parameters, ~0.5 GB, fast on CPU) and `BAAI/bge-reranker-v2-m3` (568M, ~2.3 GB,
+   slower). A reranker only reorders what BM25 or the embeddings already found: it cannot fix
+   a gold page that is missing from the 30 candidates.
+4. **Generation** – backends:
    * `extractive` (default, no LLM): top sentences of the best passages, each cited. Cannot
      hallucinate, but does not synthesise; abstains under a dense-similarity threshold.
    * `ollama`: local LLM (default `qwen2.5:7b-instruct`) with numbered passages; every sentence
@@ -42,6 +48,27 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
      dropped and counted; `NOT_IN_CORPUS` when the passages are insufficient. The output counts
      as an abstention only when the marker comes first; a marker appended after a real answer
      is removed with what follows it and flagged (`stray_marker`).
+   * `anthropic` (optional): a Claude model through the Anthropic API (default
+     `claude-opus-5-5`, effort `medium`). Same prompts and checks; credentials only from the
+     environment; the id of the model that answered is stored per item.
+   * `openai_compat` (optional): any OpenAI-compatible endpoint (Mistral, Groq, Together,
+     OpenAI, Hugging Face, or a local server) set by base URL, model and the name of the
+     environment variable with the key.
+
+   *Checked answers (`generation.constrained`, prompt `v3`)*: the LLM writes one fact per
+   line, each ending with its passage number. Code then drops every line that has no valid
+   citation, or that contains a number absent from the cited passages (and from the
+   question); dropped lines are kept in `items.csv` (`dropped`). For comparison questions, a
+   named city that no kept line covers gets an explicit line saying the retrieved passages do
+   not contain the information. If no line survives, the answer is an abstention
+   (`no_supported_claim`). The check cannot see a wrong fact without numbers, nor a right
+   number attached to the wrong thing (e.g. indicator 17 vs 18 when both are on the page).
+
+   *Cost cap (API backends)*: before each request the worst case (exact prompt tokens plus
+   `api_max_output_tokens`, thinking included) is added to what has been spent; if it would
+   pass `generation.max_cost_usd`, the request is not sent and the run stops, marked as
+   incomplete in the report. `eval_rag.py --estimate-cost` previews the cost without sending
+   anything.
 5. **Scope guard** – questions naming a place outside the corpus (e.g. Palermo, Napoli) and no
    corpus city are refused before retrieval. It is a rule, so its abstentions are reported
    separately from the model's.
@@ -56,9 +83,11 @@ Reviewers should still read around the candidates, not just accept them.
 | aspect | metric | notes |
 |---|---|---|
 | retrieval | Recall@1/3/5/10, MRR@10, doc-level Recall@5 | page match with ±1 tolerance; `alt_sources` accepted |
-| retrieval ablation | the same for bm25 / dense / hybrid × city routing on/off | `--ablation` |
+| retrieval ablation | the same for bm25 / dense / hybrid × city routing / each reranker | `--ablation`, or `--retrieval-only` (no answers, adds per-item ranks and an exact sign test for each reranker vs hybrid) |
 | citations | precision (share of citations on a gold page), recall (gold page cited) | precision is a lower bound: a valid non-gold page counts as wrong |
 | answers | token F1 and number match vs the gold answer (proxies) + `human_correct` column for manual grading | LLM-judge not used in v1 |
+| answer checks | lines dropped by the checks, comparison items with a missing city | LLM backends with `constrained: true` |
+| reproducibility | model id that answered (API), Ollama model digest, sha256 of the eval file, API cost | in `meta.json` and `report.md` |
 | abstention | abstention rate on unanswerable items (target ≥ 0.8), false-abstention on answerable ones | by `unanswerable_reason`, scope guard shown apart |
 | uncertainty | bootstrap 95% CI for every mean; breakdowns by city, MUFPP category, question type with n | |
 
@@ -96,6 +125,9 @@ With `--no-dense` (BM25 only) labels are lexical and only `weak`/`none`: not mea
   every citation).
 * **Stale URLs**: municipal portals move documents (Milano's old food-policy pages now 404).
   The manifest keeps `landing_page` to find them again; hashes detect silent changes.
+* **API backends** send the question and the retrieved passages (public documents only) to
+  an external provider; they take no fixed seed, so two runs can differ. Results always name
+  the exact model and date.
 * **Small eval set** (44 items): ±15 pp CIs; per-city cells with n < 8 are anecdotal.
 * **Language**: corpus mostly Italian, MUFPP texts English; e5 is multilingual but
   cross-lingual matches are weaker than same-language ones.

@@ -21,6 +21,7 @@ counted in the report.
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
 import math
@@ -36,7 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pfpl.rag import evaluate as E  # noqa: E402
-from pfpl.rag.generate import answer_question  # noqa: E402
+from pfpl.rag.cost import BudgetExceeded  # noqa: E402
+from pfpl.rag.generate import answer_question, build_prompt, make_guard  # noqa: E402
 from pfpl.rag.pipeline import (  # noqa: E402
     load_config,
     open_index,
@@ -44,7 +46,7 @@ from pfpl.rag.pipeline import (  # noqa: E402
     reranker_cfg,
     search_kwargs,
 )
-from pfpl.rag.retrieval import analyse_query  # noqa: E402
+from pfpl.rag.retrieval import CrossEncoderReranker, analyse_query  # noqa: E402
 from pfpl.tables import read_csv_any  # noqa: E402
 
 RET_COLS = ["recall@1", "recall@3", "recall@5", "recall@10", "mrr@10", "doc_recall@5"]
@@ -57,8 +59,13 @@ ANS_COLS = [
 ]
 
 
-def run(ev: pd.DataFrame, index, cfg: dict, backend: str, rerank: bool) -> pd.DataFrame:
+def run(
+    ev: pd.DataFrame, index, cfg: dict, backend: str, rerank: bool, guard=None
+) -> tuple[pd.DataFrame, str]:
+    """Answer every item. Returns (items, stop note); with an API backend the run stops
+    before the request that could pass the cost cap, and the note says where."""
     rows = []
+    stop = ""
     for i, q in enumerate(ev.itertuples(), 1):
         info = analyse_query(
             q.question,
@@ -67,7 +74,12 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str, rerank: bool) -> pd.Da
             cfg.get("all_cities_patterns"),
         )
         t0 = time.perf_counter()
-        ans = answer_question(q.question, index, cfg, info, backend, rerank=rerank)
+        try:
+            ans = answer_question(q.question, index, cfg, info, backend, rerank, guard)
+        except BudgetExceeded as e:
+            stop = f"stopped before {q.qid} ({i - 1} of {len(ev)} items answered): {e}"
+            print("COST CAP: " + stop, flush=True)
+            break
         seconds = time.perf_counter() - t0
         # retrieval is evaluated on a deeper list than the generator's context
         hits = ans.hits
@@ -116,10 +128,83 @@ def run(ev: pd.DataFrame, index, cfg: dict, backend: str, rerank: bool) -> pd.Da
         rows.append(row)
         print(
             f"[{i}/{len(ev)}] {q.qid} "
-            f"{'ABSTAIN ' + ans.abstain_reason if ans.abstained else 'answered'} {seconds:.0f}s",
+            f"{'ABSTAIN ' + ans.abstain_reason if ans.abstained else 'answered'} {seconds:.0f}s"
+            + (f" | spent ${guard.spent_usd:.3f} of ${guard.max_usd:.2f}" if guard else ""),
             flush=True,
         )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows), stop
+
+
+def estimate_cost(ev: pd.DataFrame, index, cfg: dict, backend: str, rerank: bool) -> dict:
+    """Cost preview without sending any question to the model.
+
+    Prompts are built exactly as in a real run; for Anthropic they are counted with the free
+    token-counting endpoint (needs credentials), otherwise at about 3 characters per token.
+    Output is reported two ways: a typical length (`typical_output_tokens`, a guess) and the
+    worst case (`api_max_output_tokens`), which is what the cost cap enforces.
+    """
+    g = cfg["generation"]
+    guard = make_guard(cfg, backend)
+    if guard is None:
+        return {"note": "local backend: nothing to pay"}
+    model = g["anthropic_model"] if backend == "anthropic" else g["openai_compat"]["model"]
+    max_out = int(
+        g.get("api_max_output_tokens", 4000)
+        if backend == "anthropic"
+        else g["openai_compat"].get("max_output_tokens", 1500)
+    )
+    typical_out = int(g.get("typical_output_tokens", 1200))
+    client, counted = None, "approx (3 characters per token)"
+    if backend == "anthropic":
+        try:
+            import anthropic
+
+            client = anthropic.Anthropic()
+            counted = "exact (token counting endpoint)"
+        except Exception:
+            client = None
+    n_in, n_q = 0, 0
+    for q in ev.itertuples():
+        info = analyse_query(
+            q.question,
+            cfg["city_aliases"],
+            cfg["out_of_scope_places"],
+            cfg.get("all_cities_patterns"),
+        )
+        if info.out_of_scope and not info.cities:
+            continue  # refused by the scope rule: no request
+        hits = index.search_routed(
+            q.question, info, top_k=cfg["retrieval"]["top_k"], **search_kwargs(cfg, rerank)
+        )
+        prompt = build_prompt(
+            q.question, hits, g["max_context_passages"], g["prompt_version"], info.cities
+        )
+        tokens = len(prompt) // 3 + 50
+        if client is not None:
+            try:
+                tokens = client.messages.count_tokens(
+                    model=model, messages=[{"role": "user", "content": prompt}]
+                ).input_tokens
+            except Exception as e:  # no credentials yet: fall back to the approximation
+                print(f"Token counting unavailable ({type(e).__name__}): using approximation")
+                client, counted = None, "approx (3 characters per token)"
+        n_in += tokens
+        n_q += 1
+    pin, pout = guard.price(model)
+    typical = (n_in * pin + n_q * typical_out * pout) / 1e6
+    worst = (n_in * pin + n_q * max_out * pout) / 1e6
+    return {
+        "model": model,
+        "requests": n_q,
+        "input_tokens": n_in,
+        "input_counted": counted,
+        "estimate_typical_usd": round(typical, 2),
+        "worst_case_usd": round(worst, 2),
+        "cap_usd": guard.max_usd,
+        "note": "the run stops before the request that could pass the cap"
+        if worst > guard.max_usd
+        else "the whole run fits under the cap even in the worst case",
+    }
 
 
 RETRIEVAL_CONFIGS = [  # (name, mode, city routing, rerank)
@@ -127,23 +212,48 @@ RETRIEVAL_CONFIGS = [  # (name, mode, city routing, rerank)
     ("dense", "dense", True, False),
     ("hybrid, no city routing", "hybrid", False, False),
     ("hybrid", "hybrid", True, False),
-    ("hybrid + reranker", "hybrid", True, True),
 ]
 
 
-def ablation(ev: pd.DataFrame, index, cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+def short_name(model: str) -> str:
+    return model.split("/")[-1]
+
+
+def ablation(
+    ev: pd.DataFrame, index, cfg: dict, rerank_models: list[str] | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Retrieval only, on answerable items with gold, for each configuration.
+
+    `rerank_models` adds one "hybrid + <model>" configuration per cross-encoder; each is
+    loaded only for its own pass, to keep memory low. Without it, the reranker already
+    attached to the index (if any) is used.
 
     Returns (one row per configuration, one row per item with the rank of the first gold
     passage under each configuration).
     """
+    configs = [(n, m, r, None) for n, m, r, _ in RETRIEVAL_CONFIGS]
+    if rerank_models:
+        configs += [(f"hybrid + {short_name(m)}", "hybrid", True, m) for m in rerank_models]
+    elif index.reranker is not None:
+        name = short_name(getattr(index.reranker, "model_name", "reranker"))
+        configs.append((f"hybrid + {name}", "hybrid", True, index.reranker))
     out, ranks = [], {}
     ans = ev[(ev.answerable == "true")]
-    for name, mode, routed, rerank in RETRIEVAL_CONFIGS:
+    attached = index.reranker
+    for name, mode, routed, rr in configs:
         if mode != "bm25" and index.emb is None:
             continue
-        if rerank and index.reranker is None:
-            continue
+        rerank = rr is not None
+        if isinstance(rr, str):
+            rc = reranker_cfg(cfg)
+            print(f"Loading reranker {rr} ...", flush=True)
+            try:
+                index.reranker = CrossEncoderReranker(rr, rc["max_length"], rc["batch_size"])
+            except Exception as e:  # not downloadable here, out of memory...
+                print(f"  skipped {rr}: {type(e).__name__}: {e}", flush=True)
+                continue
+        elif rr is not None:
+            index.reranker = rr
         kw = search_kwargs(cfg, rerank)
         kw.update(city_filter=routed, per_city_quota=routed)
         mets, secs = [], []
@@ -177,6 +287,10 @@ def ablation(ev: pd.DataFrame, index, cfg: dict) -> tuple[pd.DataFrame, pd.DataF
                     "seconds_per_query": float(np.median(secs)),
                 }
             )
+        if isinstance(rr, str):  # free the memory before the next model
+            index.reranker = None
+            gc.collect()
+    index.reranker = attached
     return pd.DataFrame(out), pd.DataFrame(list(ranks.values()))
 
 
@@ -216,16 +330,17 @@ def retrieval_report(abl: pd.DataFrame, ranks: pd.DataFrame, meta: dict) -> str:
             f"{E.fmt(r['recall@5'])} | {E.fmt(r['recall@10'])} | {E.fmt(r['mrr@10'])} | "
             f"{r['seconds_per_query']:.2f} |"
         )
-    for k in (5, 10):
-        c = paired_change(ranks, "hybrid", "hybrid + reranker", k)
-        if c:
-            L += [
-                "",
-                f"**Reranker vs hybrid, top {k}:** gold found only with the reranker: "
-                f"{len(c['wins'])} ({', '.join(c['wins']) or '–'}); only without: "
-                f"{len(c['losses'])} ({', '.join(c['losses']) or '–'}); exact sign test "
-                f"p = {c['p_sign_test']:.2f}.",
-            ]
+    for rname in [c for c in abl.config if c.startswith("hybrid + ")]:
+        for k in (5, 10):
+            c = paired_change(ranks, "hybrid", rname, k)
+            if c:
+                L += [
+                    "",
+                    f"**{rname} vs hybrid, top {k}:** gold found only with the reranker: "
+                    f"{len(c['wins'])} ({', '.join(c['wins']) or '–'}); only without: "
+                    f"{len(c['losses'])} ({', '.join(c['losses']) or '–'}); exact sign test "
+                    f"p = {c['p_sign_test']:.2f}.",
+                ]
     L += [
         "",
         "Per-item rank of the first gold passage (empty = not in the top 10) is in "
@@ -235,9 +350,9 @@ def retrieval_report(abl: pd.DataFrame, ranks: pd.DataFrame, meta: dict) -> str:
         "",
         "* 36 answerable items: a difference of 1-3 items is within noise; read the sign test "
         "and the per-item list, not only the means.",
-        "* The reranker was chosen before this comparison and its settings (model, pool 30) "
-        "were not tuned on these items. Choosing whether to switch it on from this table is "
-        "still a decision taken on the eval set, so the result is slightly optimistic.",
+        "* The two rerankers and their settings (pool 30) were chosen before this comparison "
+        "and not tuned on these items. Choosing one of them from this table is still a "
+        "decision taken on the eval set, so the chosen one's result is slightly optimistic.",
         "* Recall says the right page was retrieved, not that the answer is right.",
     ]
     return "\n".join(L) + "\n"
@@ -284,6 +399,16 @@ def report(items: pd.DataFrame, summ: pd.DataFrame, abl: pd.DataFrame | None, me
         L.append(
             f"| {r.metric} | {r.n} | {E.fmt(r.mean)} | {E.fmt(r.ci95_low)}–{E.fmt(r.ci95_high)} |"
         )
+    if meta.get("cost"):
+        c = meta["cost"]
+        L += [
+            "",
+            f"API cost (estimated from reported token usage, prices of {c['prices_checked']}): "
+            f"${c['spent_usd_estimated']:.2f} for {c['requests']} requests, cap "
+            f"${c['cap_usd']:.2f}.",
+        ]
+    if meta.get("stopped"):
+        L += ["", f"**Run incomplete: {meta['stopped']}**"]
     if "lines_dropped_by_checks" in meta and meta.get("generator", "") != "extractive":
         L += [
             "",
@@ -352,8 +477,18 @@ def ollama_digest(url: str, model: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", type=Path, default=ROOT / "eval" / "rag_eval_set.csv")
-    ap.add_argument("--backend", choices=["extractive", "ollama", "anthropic"], default=None)
-    ap.add_argument("--model", help="Ollama or Anthropic model id, overrides config")
+    ap.add_argument(
+        "--backend",
+        choices=["extractive", "ollama", "anthropic", "openai_compat"],
+        default=None,
+    )
+    ap.add_argument("--model", help="model id for the chosen backend, overrides config")
+    ap.add_argument("--max-cost", type=float, help="cost cap in USD for API backends")
+    ap.add_argument(
+        "--estimate-cost",
+        action="store_true",
+        help="API backends: print the expected and worst-case cost, send nothing",
+    )
     ap.add_argument("--effort", help="Anthropic effort (low|medium|high|xhigh|max)")
     ap.add_argument("--prompt", choices=["v1", "v2", "v3"], help="LLM prompt version")
     ap.add_argument(
@@ -382,7 +517,14 @@ def main() -> int:
     backend = a.backend or cfg["generation"]["backend"]
     g = cfg["generation"]
     if a.model:
-        g["anthropic_model" if backend == "anthropic" else "ollama_model"] = a.model
+        if backend == "anthropic":
+            g["anthropic_model"] = a.model
+        elif backend == "openai_compat":
+            g["openai_compat"]["model"] = a.model
+        else:
+            g["ollama_model"] = a.model
+    if a.max_cost is not None:
+        g["max_cost_usd"] = a.max_cost
     if a.effort:
         g["anthropic_effort"] = a.effort
     g["prompt_version"] = a.prompt or g.get("prompt_version", "v1")
@@ -409,8 +551,9 @@ def main() -> int:
     }
 
     if a.retrieval_only:
-        index = open_index(cfg, dense=not a.no_dense, rerank=True)
-        abl, ranks = ablation(ev, index, cfg)
+        index = open_index(cfg, dense=not a.no_dense, rerank=False)
+        models = rc.get("compare_models") or [rc["model"]]
+        abl, ranks = ablation(ev, index, cfg, models)
         od = out_dir(cfg) / "eval" / ("retrieval" + ("_subset" if a.qids else ""))
         od.mkdir(parents=True, exist_ok=True)
         abl.to_csv(od / "retrieval_compare.csv", index=False)
@@ -420,7 +563,7 @@ def main() -> int:
             embedding_model=cfg["retrieval"]["embedding_model"]
             if index.emb is not None
             else "none (BM25 only)",
-            reranker=f"{rc['model']} (pool {rc['pool']})",
+            reranker=f"{', '.join(models)} (pool {rc['pool']})",
         )
         (od / "report.md").write_text(retrieval_report(abl, ranks, meta), encoding="utf-8")
         (od / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
@@ -435,6 +578,9 @@ def main() -> int:
     elif backend == "anthropic":
         run_name += f"_{g['anthropic_model']}_{g.get('anthropic_effort', 'medium')}"
         run_name += f"_{g['prompt_version']}"
+    elif backend == "openai_compat":
+        run_name += f"_{g['openai_compat']['model'].replace(':', '-').replace('/', '-')}"
+        run_name += f"_{g['prompt_version']}"
     if backend != "extractive" and g.get("constrained"):
         run_name += "_checked"
     if rerank:
@@ -442,7 +588,15 @@ def main() -> int:
     if a.qids:
         run_name += "_subset"
     index = open_index(cfg, dense=not a.no_dense, rerank=rerank)
-    items = run(ev, index, cfg, backend, rerank)
+    if a.estimate_cost:
+        est = estimate_cost(ev, index, cfg, backend, rerank)
+        print(json.dumps(est, indent=2))
+        return 0
+    guard = make_guard(cfg, backend)
+    items, stop = run(ev, index, cfg, backend, rerank, guard)
+    if items.empty:
+        print("No item answered.")
+        return 1
 
     od = out_dir(cfg) / "eval" / run_name
     od.mkdir(parents=True, exist_ok=True)
@@ -463,6 +617,11 @@ def main() -> int:
         gen = f"ollama {g['ollama_model']}"
         digest = ollama_digest(g["ollama_url"], g["ollama_model"])
         gen += f" (digest {digest})" if digest else ""
+    elif backend == "openai_compat":
+        oc = g["openai_compat"]
+        served = sorted({m for m in items.model_id if m})
+        gen = f"openai_compat {oc['base_url']}, requested {oc['model']}; answered by "
+        gen += ", ".join(served) or "–"
     elif backend == "anthropic":
         served = sorted({m for m in items.model_id if m})
         gen = (
@@ -484,6 +643,8 @@ def main() -> int:
         embedding_model=cfg["retrieval"]["embedding_model"]
         if index.emb is not None
         else "none (BM25 only)",
+        cost=guard.summary() if guard else None,
+        stopped=stop,
         lines_dropped_by_checks=int(items.n_dropped.sum()),
         items_with_dropped_lines=int((items.n_dropped > 0).sum()),
         items_with_missing_city=int((items.missing_cities != "").sum()),
@@ -494,6 +655,10 @@ def main() -> int:
     (od / "report.md").write_text(report(items, summ, abl, meta), encoding="utf-8")
     (od / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print("\n" + summ.to_string(index=False))
+    if guard:
+        print(f"\nCost (from reported token usage): {json.dumps(guard.summary())}")
+    if stop:
+        print("\nRUN INCOMPLETE: " + stop)
     if backend != "extractive":
         print(
             f"\nLines dropped by the checks: {meta['lines_dropped_by_checks']} in "

@@ -568,30 +568,30 @@ def test_ollama_constrained_answer(index, monkeypatch):
 class FakeAnthropic:
     """Stands in for anthropic.Anthropic(): records the request, returns a canned reply."""
 
-    def __init__(self, text, stop_reason="end_turn", model="claude-opus-5-5"):
+    def __init__(self, text, stop_reason="end_turn", model="claude-opus-5-5", usage=(2000, 300)):
+        from types import SimpleNamespace as NS
+
         outer = self
         self.kwargs = None
-
-        class _Block:
-            type = "text"
-
-        block = _Block()
-        block.text = text
-
-        class _Resp:
-            content = [block]
-
-        _Resp.stop_reason, _Resp.model = stop_reason, model
+        self.sent = 0
+        resp = NS(
+            content=[NS(type="text", text=text)],
+            stop_reason=stop_reason,
+            model=model,
+            usage=NS(input_tokens=usage[0], output_tokens=usage[1]),
+        )
 
         class _Messages:
             def create(self, **kw):
                 outer.kwargs = kw
-                return _Resp()
+                outer.sent += 1
+                return resp
 
-        class _Beta:
-            messages = _Messages()
+            def count_tokens(self, **kw):
+                return NS(input_tokens=usage[0])
 
-        self.beta = _Beta()
+        self.beta = NS(messages=_Messages())
+        self.messages = _Messages()
 
 
 def test_anthropic_answer_logs_model_and_checks_lines(index):
@@ -638,3 +638,81 @@ def test_all_cities_rule_routes_to_every_city_plus_mufpp(index, cfg):
     assert {"Milano", "Roma", "MUFPP"} <= {h.chunk.city for h in hits}
     named = analyse_query("Quale città tra Milano e Roma?", cfg["city_aliases"], [], pats)
     assert named.cities == ["Milano", "Roma"] and not named.all_cities
+
+
+# ------------------------------------------------------------------ cost cap
+
+
+def test_cost_guard_never_lets_a_request_pass_the_cap():
+    from pfpl.rag.cost import BudgetExceeded, CostGuard
+
+    g = CostGuard(0.10, {"m": (4.0, 20.0)})
+    g.check("m", 2000, 4000)  # worst case 0.008 + 0.08 = 0.088 <= 0.10
+    g.add("m", 2000, 1000)  # real cost 0.028
+    with pytest.raises(BudgetExceeded):
+        g.check("m", 2000, 4000)  # 0.028 + 0.088 > 0.10
+    assert g.summary()["spent_usd_estimated"] == pytest.approx(0.028)
+    assert g.price("unknown") == (4.0, 20.0)  # unknown model: dearest known price
+
+
+def test_anthropic_run_stops_at_the_cap(index):
+    from pfpl.rag.cost import BudgetExceeded
+    from pfpl.rag.generate import anthropic_answer, make_guard
+
+    cfg = {"generation": {"max_cost_usd": 0.12}}
+    guard = make_guard(cfg, "anthropic")
+    hits = index.search("Consiglio del Cibo", 2)
+    client = FakeAnthropic("- Il Consiglio del Cibo esiste [1].", usage=(2000, 300))
+    # worst case per request at the dearest price (5/25 $/MTok): 0.01 + 0.1 = 0.11;
+    # after one request (0.014 spent) a second one no longer fits under 0.12
+    anthropic_answer("q", hits, "claude-opus-5-5", n_ctx=2, client=client, guard=guard)
+    assert guard.spent_usd == pytest.approx(2000 * 4e-6 + 300 * 20e-6)
+    with pytest.raises(BudgetExceeded):
+        anthropic_answer("q", hits, "claude-opus-5-5", n_ctx=2, client=client, guard=guard)
+    assert client.sent == 1  # the second request was never sent
+    assert guard.spent_usd <= 0.12
+
+
+def test_openai_compat_backend(index, monkeypatch):
+    from pfpl.rag.generate import make_guard, openai_compat_answer
+
+    hits = index.search("Consiglio del Cibo", 2)
+    seen = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "model": "mistral-small-2509",
+                "choices": [{"message": {"content": "- Il Consiglio del Cibo esiste [1]."}}],
+                "usage": {"prompt_tokens": 1500, "completion_tokens": 40},
+            }
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        seen.update(url=url, headers=headers, body=json)
+        return FakeResponse()
+
+    monkeypatch.setattr("pfpl.rag.generate.requests.post", fake_post)
+    oc = {
+        "base_url": "https://api.example.eu/v1",
+        "model": "mistral-small-latest",
+        "price_in_usd_per_mtok": 0.1,
+        "price_out_usd_per_mtok": 0.3,
+    }
+    guard = make_guard({"generation": {"max_cost_usd": 1.0, "openai_compat": oc}}, "openai_compat")
+    a = openai_compat_answer(
+        "Consiglio?", hits, oc["base_url"], oc["model"], "k3y", n_ctx=2, guard=guard
+    )
+    assert seen["url"] == "https://api.example.eu/v1/chat/completions"
+    assert seen["headers"] == {"Authorization": "Bearer k3y"}
+    assert a.model_id == "mistral-small-2509" and a.citations == [hits[0].cite]
+    assert guard.spent_usd == pytest.approx(1500 * 0.1e-6 + 40 * 0.3e-6)
+    local = {"generation": {"openai_compat": {"base_url": "http://localhost:11434/v1"}}}
+    assert make_guard(local, "openai_compat") is None
+    with pytest.raises(SystemExit):  # paid endpoint without prices: refuse to run
+        make_guard(
+            {"generation": {"openai_compat": {**oc, "price_in_usd_per_mtok": None}}},
+            "openai_compat",
+        )

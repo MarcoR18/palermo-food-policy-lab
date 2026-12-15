@@ -25,7 +25,11 @@ from pfpl.rag.retrieval import analyse_query  # noqa: E402
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("question")
-    ap.add_argument("--backend", choices=["extractive", "ollama", "anthropic"], default=None)
+    ap.add_argument(
+        "--backend",
+        choices=["extractive", "ollama", "anthropic", "openai_compat"],
+        default=None,
+    )
     ap.add_argument(
         "--rerank",
         action=argparse.BooleanOptionalAction,
