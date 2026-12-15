@@ -123,7 +123,9 @@ def main() -> int:
     if a.keep_sheet and sheet.exists():
         (out / "summary.json").write_text(json.dumps(summary, indent=2, default=int),
                                           encoding="utf-8")
-        print(f"comparison updated, check sheet kept: {sheet}")
+        n = overture.refresh_pin_links(sheet, food)
+        print(f"comparison updated, check sheet kept (exact-point links refreshed on {n} "
+              f"rows): {sheet}")
         return 0
     chk = overture.check_sample(smp, cfg, aud.seed)
     chk.to_csv(out / "check_sample.csv", index=False)
