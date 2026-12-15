@@ -143,6 +143,12 @@ python scripts/overture_check_results.py --sensitivity
 
 Method and limits: [`docs/overture_compare.md`](docs/overture_compare.md).
 
+First result (2026-12-15, 20 checked sections): about 45% of the places that only Overture has
+are real food shops (78% for healthy/fresh ones); OSM holds at most about half of Palermo's
+food shops, and the share of residents more than 1 km on foot from healthy/fresh food falls
+from 13.1% with OSM alone to about 4% (3–6%). Details in the
+[results section](docs/overture_compare.md#results-palermo-run-of-2026-12-15).
+
 ### Food-policy RAG and MUFPP matrix
 
 Local and free: BM25 + `intfloat/multilingual-e5-small` embeddings on CPU; answers are
