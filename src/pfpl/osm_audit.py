@@ -399,8 +399,13 @@ _COLORS = ["#1b9e77", "#d95f02", "#7570b3", "#e7298a", "#66a61e", "#e6ab02", "#a
 
 
 def write_map_html(path: str | Path, sample: gpd.GeoDataFrame, hits: pd.DataFrame,
-                   cfg: AuditConfig, id_col: str = "zone_id") -> Path:
-    """Single-file Leaflet map (OSM tiles, loaded in the auditor's browser)."""
+                   cfg: AuditConfig, id_col: str = "zone_id",
+                   extra: pd.DataFrame | None = None, extra_label: str = "Overture") -> Path:
+    """Single-file Leaflet map (OSM tiles, loaded in the auditor's browser).
+
+    ``extra``: optional points from another source (``audit_id``, ``category``, ``name``,
+    ``lat``, ``lon``, ``dist_m``, optional ``primary``, ``confidence``), drawn hollow and
+    listed with a web-map search link each."""
     polys = (gpd.GeoSeries(sample["section_geometry"], crs=sample.crs).to_crs("EPSG:4326")
              if "section_geometry" in sample else None)
     secs = []
@@ -421,7 +426,19 @@ def write_map_html(path: str | Path, sample: gpd.GeoDataFrame, hits: pd.DataFram
               "n": h["name"] if isinstance(h.get("name"), str) else "(senza nome)",
               "lat": h["lat"], "lon": h["lon"], "d": int(h["dist_m"])}
              for _, h in hits.iterrows()]
-    data = json.dumps({"sections": secs, "shops": shops, "colors": colors,
+    ext = []
+    if extra is not None:
+        for _, h in extra.iterrows():
+            nm = h["name"] if isinstance(h.get("name"), str) and h["name"] else ""
+            ext.append({"a": h["audit_id"], "c": h["category"], "l": cfg.label(h["category"]),
+                        "n": nm or "(senza nome)", "t": str(h.get("primary", "") or ""),
+                        "conf": None if pd.isna(h.get("confidence")) else
+                        round(float(h["confidence"]), 2),
+                        "lat": h["lat"], "lon": h["lon"], "d": int(h["dist_m"]),
+                        "g": gmaps_url(h["lat"], h["lon"], nm, 19) if nm
+                        else gmaps_url(h["lat"], h["lon"], None, 20)})
+    data = json.dumps({"sections": secs, "shops": shops, "colors": colors, "extra": ext,
+                       "extraLabel": extra_label,
                        "labels": {c: cfg.label(c) for c in cfg.cats},
                        "radius": cfg.radius_m}, ensure_ascii=False)
     html = _HTML.replace("__DATA__", data)
@@ -484,6 +501,10 @@ function show(s) {
   shops.forEach(x => L.circleMarker([x.lat, x.lon], {radius: 7, color: '#000', weight: 1,
       fillColor: D.colors[x.c], fillOpacity: 0.9})
     .bindTooltip(`${x.n}<br><small>${x.l}</small>`).addTo(layer));
+  const ext = (D.extra || []).filter(x => x.a === s.id);
+  ext.forEach(x => L.circleMarker([x.lat, x.lon], {radius: 7, color: D.colors[x.c] || '#333',
+      weight: 3, dashArray: '3', fillColor: '#fff', fillOpacity: 0.9})
+    .bindTooltip(`${D.extraLabel}: ${x.n}<br><small>${x.t || x.l}</small>`).addTo(layer));
   map.setView([s.lat, s.lon], 17);
   document.getElementById('detail').innerHTML = `<h3>${s.id} <small>sezione ${s.sez}</small></h3>
     <small>${s.sample === 'desert' ? 'Potenziale deserto alimentare' : 'Campione casuale'} ·
@@ -494,7 +515,13 @@ function show(s) {
     s.search.map(t => `<a class="btn" target="_blank" href="${t.url}">${t.term}</a>`).join('') +
     `<p><b>Negozi OSM nel cerchio (${shops.length})</b></p>` +
     (shops.map(x => `<div><span class="dot" style="background:${D.colors[x.c]}"></span>
-      ${x.n} <small>${x.l}, ${x.d} m</small></div>`).join('') || '<small>nessuno</small>');
+      ${x.n} <small>${x.l}, ${x.d} m</small></div>`).join('') || '<small>nessuno</small>') +
+    (D.extra && D.extra.length ? `<p><b>${D.extraLabel}, non in OSM (${ext.length})</b><br>
+      <small>cerchi vuoti sulla mappa; clicca il nome per cercarlo su Google Maps</small></p>` +
+      (ext.map(x => `<div><span class="dot" style="border:2px dashed ${D.colors[x.c]}"></span>
+        <a target="_blank" href="${x.g}">${x.n}</a> <small>${x.t || x.l}, ${x.d} m` +
+        (x.conf === null ? '' : `, conf. ${x.conf}`) + `</small></div>`).join('') ||
+       '<small>nessuno</small>') : '');
 }
 if (D.sections.length) { map.setView([D.sections[0].lat, D.sections[0].lon], 13); }
 </script></body></html>

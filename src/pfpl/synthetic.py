@@ -11,7 +11,7 @@ import geopandas as gpd
 import networkx as nx
 import numpy as np
 import pandas as pd
-from shapely.geometry import box
+from shapely.geometry import Point, box
 
 CRS = "EPSG:32633"
 X0, Y0 = 355000.0, 4220000.0
@@ -79,3 +79,21 @@ def crosswalk_exact(sec: gpd.GeoDataFrame, n_side: int = 4) -> pd.DataFrame:
                          "quartiere_id": np.where(west, "Q01", "Q02"),
                          "quartiere_name": np.where(west, "West", "East"),
                          "overlap_share": 1.0})
+
+
+def overture_places() -> gpd.GeoDataFrame:
+    """Overture-like raw places (nested fields as in GeoParquet) for the synthetic city:
+    one duplicate of an OSM outlet, food shops missing from OSM, a closed shop, a restaurant."""
+    pts = [
+        ("ovt1", "Supermercato A", "supermarket", 0.9, 10, 15, None),   # = OSM supermarket A
+        ("ovt2", "Frutta Est", "fruits_and_vegetables_store", 0.6, 1700, 1600, None),
+        ("ovt3", "Macelleria Sud", "butcher_shop", 0.4, 1800, 200, None),
+        ("ovt4", "Alimentari Nord", "grocery_store", 0.8, 1450, 1500, None),
+        ("ovt5", "Old fish", "seafood_market", 0.2, 1900, 1900, "permanently_closed"),
+        ("ovt6", "Trattoria", "italian_restaurant", 0.9, 300, 700, None),
+    ]
+    rows = [{"id": i, "names": {"primary": n}, "taxonomy": {"primary": p, "hierarchy":
+             ["shopping", p], "alternates": []}, "basic_category": p, "confidence": c,
+             "operating_status": s, "sources": [{"dataset": "synthetic"}],
+             "geometry": Point(X0 + dx, Y0 + dy)} for i, n, p, c, dx, dy, s in pts]
+    return gpd.GeoDataFrame(rows, crs=CRS).to_crs("EPSG:4326")
