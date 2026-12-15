@@ -1,0 +1,568 @@
+"""Comparison of OSM food outlets with Overture Maps Places.
+
+Overture Places (CDLA Permissive 2.0 / Apache 2.0 depending on the source; no OSM data) is
+an independent, open register of points of interest built mostly from Meta, Microsoft,
+Foursquare and other providers. It is not ground truth: it holds closed and misplaced
+businesses, so its "extra" places are checked by hand on a sample before being used.
+
+Steps
+-----
+1. :func:`load_places` reads the downloaded GeoJSON/GeoParquet and flattens the nested
+   fields; :func:`classify_places` maps the Overture taxonomy to the OSM food categories
+   with the ordered regular expressions in ``config/overture.yaml``.
+2. :func:`match` pairs Overture and OSM outlets of the same category within a radius
+   (greedy, closest pairs first, one-to-one).
+3. :func:`section_counts` counts OSM, matched and Overture-only outlets per census
+   section; :func:`city_overlap` gives the city totals by radius and confidence band.
+4. :func:`reliability` estimates, from the manual check, the share of Overture-only
+   places that are real open food shops, by confidence band (cluster bootstrap CI), and
+   :func:`corrected_recall` turns it into an estimate of OSM completeness.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+import yaml
+from scipy.spatial import cKDTree
+
+METRIC = "EPSG:32633"
+
+# verdicts typed in the check sheet
+V_OK = "sì, negozio alimentare di questa categoria"
+V_OTHER_FOOD = "sì, ma altra categoria alimentare"
+V_NOT_FOOD = "esiste ma non vende alimentari"
+V_GONE = "chiuso / non esiste"
+V_UNSURE = "incerto"
+VERDICTS = [V_OK, V_OTHER_FOOD, V_NOT_FOOD, V_GONE, V_UNSURE]
+
+
+@dataclass
+class OvertureConfig:
+    buffer_deg: float = 0.005
+    exclude: str = ""
+    rules: list[tuple[str, str]] = field(default_factory=list)
+    match_radius_m: float = 50.0
+    radii_m: list[float] = field(default_factory=lambda: [25, 50, 100])
+    same_category: bool = True
+    bands: list[float] = field(default_factory=lambda: [0.0, 0.3, 0.5, 0.7, 1.0])
+    drop_status: list[str] = field(default_factory=list)
+    per_stratum: int = 4
+    n_desert: int = 4
+    bootstrap: int = 2000
+    ci: float = 0.95
+    draws: int = 40
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> "OvertureConfig":
+        c = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        cl, co, ch = c["classify"], c["compare"], c["check"]
+        return cls(
+            buffer_deg=float(c["download"]["buffer_deg"]),
+            exclude=cl["exclude"],
+            rules=[(r["category"], r["pattern"]) for r in cl["rules"]],
+            match_radius_m=float(co["match_radius_m"]),
+            radii_m=[float(r) for r in co["radii_m"]],
+            same_category=bool(co["same_category"]),
+            bands=[float(b) for b in co["confidence_bands"]],
+            drop_status=list(co.get("drop_operating_status", [])),
+            per_stratum=int(ch["per_stratum"]),
+            n_desert=int(ch["n_desert"]),
+            bootstrap=int(ch["bootstrap"]),
+            ci=float(ch["ci"]),
+            draws=int(ch["draws"]),
+        )
+
+
+# --------------------------------------------------------------------------- #
+# 1. Loading and classification
+# --------------------------------------------------------------------------- #
+def _obj(x: Any) -> Any:
+    """Nested Overture fields arrive as dicts (GeoParquet) or JSON strings (GeoJSON)."""
+    if isinstance(x, str) and x[:1] in "{[":
+        try:
+            return json.loads(x)
+        except ValueError:
+            return x
+    if isinstance(x, np.ndarray):
+        return list(x)
+    return x
+
+
+def _get(d: Any, key: str) -> Any:
+    d = _obj(d)
+    return d.get(key) if isinstance(d, dict) else None
+
+
+def _text(x: Any) -> str:
+    x = _obj(x)
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return ""
+    if isinstance(x, (list, tuple)):
+        return " > ".join(_text(v) for v in x if _text(v))
+    if isinstance(x, dict):
+        return " > ".join(_text(v) for v in x.values() if _text(v))
+    return str(x)
+
+
+def flatten(raw: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """One flat row per place: id, name, primary, hierarchy, basic_category, confidence..."""
+    def col(name):
+        return raw[name] if name in raw else pd.Series([None] * len(raw), index=raw.index)
+
+    tax = col("taxonomy").map(_obj)
+    cats = col("categories").map(_obj)  # releases before September 2026
+    primary = tax.map(lambda t: _get(t, "primary"))
+    primary = primary.where(primary.notna(), cats.map(lambda c: _get(c, "primary")))
+    hierarchy = tax.map(lambda t: _text(_get(t, "hierarchy")))
+    alternates = tax.map(lambda t: _text(_get(t, "alternates")))
+    alternates = alternates.where(alternates != "", cats.map(lambda c: _text(_get(c, "alternate"))))
+    out = gpd.GeoDataFrame({
+        "ovt_id": col("id").astype(str),
+        "name": col("names").map(lambda n: _get(n, "primary")),
+        "brand": col("brand").map(lambda b: _get(_get(b, "names"), "primary")),
+        "primary": primary.fillna("").astype(str),
+        "hierarchy": hierarchy,
+        "alternates": alternates.fillna(""),
+        "basic_category": col("basic_category").map(_text),
+        "confidence": pd.to_numeric(col("confidence"), errors="coerce"),
+        "operating_status": col("operating_status").map(_text),
+        "sources": col("sources").map(
+            lambda s: ";".join(sorted({_text(_get(v, "dataset")) for v in (_obj(s) or [])
+                                       if isinstance(_obj(v), dict)}))
+            if isinstance(_obj(s), list) else ""),
+    }, geometry=raw.geometry.values, crs=raw.crs or "EPSG:4326")
+    return out
+
+
+def load_places(path: str | Path) -> gpd.GeoDataFrame:
+    path = Path(path)
+    raw = gpd.read_parquet(path) if path.suffix == ".parquet" else gpd.read_file(path)
+    return flatten(raw)
+
+
+def classify_one(primary: str, hierarchy: str, basic: str, alternates: str,
+                 cfg: OvertureConfig) -> str | None:
+    """Food category for one place, or None. ``primary`` decides; the hierarchy and
+    basic_category are used only when ``primary`` matches no rule."""
+    excl = re.compile(cfg.exclude) if cfg.exclude else None
+    p = (primary or "").lower()
+    if excl and p and excl.search(p):
+        return None
+    for text in (p, (hierarchy or "").lower().split(" > ")[-1], (basic or "").lower()):
+        if not text or (excl and excl.search(text)):
+            continue
+        for cat, pat in cfg.rules:
+            if re.search(pat, text):
+                return cat
+    return None
+
+
+def classify_places(places: gpd.GeoDataFrame, cfg: OvertureConfig,
+                    healthy: list[str]) -> gpd.GeoDataFrame:
+    p = places.copy()
+    p["category"] = [classify_one(a, b, c, d, cfg) for a, b, c, d in
+                     zip(p["primary"], p["hierarchy"], p["basic_category"], p["alternates"])]
+    p["healthy_fresh"] = p["category"].isin(healthy)
+    p["closed"] = p["operating_status"].str.lower().isin([s.lower() for s in cfg.drop_status])
+    return p
+
+
+def category_inventory(places: gpd.GeoDataFrame) -> pd.DataFrame:
+    """Counts by Overture primary category with the assigned food category (for review).
+
+    Rows with no food category but food-like words are flagged ``check`` so that a
+    missed mapping is easy to spot."""
+    food_words = re.compile(r"food|grocer|market|shop|store|bak|meat|fish|fruit|veg|cheese|"
+                            r"dairy|deli|butcher|pastr|bread|organic|frozen|alimentar")
+    g = (places.groupby(["primary", "category"], dropna=False).size()
+         .rename("n").reset_index().sort_values("n", ascending=False))
+    g["check"] = g["category"].isna() & g["primary"].str.contains(food_words, na=False)
+    return g
+
+
+# --------------------------------------------------------------------------- #
+# 2. Matching
+# --------------------------------------------------------------------------- #
+def match(osm: gpd.GeoDataFrame, ovt: gpd.GeoDataFrame, radius: float,
+          same_category: bool = True) -> tuple[pd.Series, pd.Series]:
+    """Greedy one-to-one matching, closest pairs first.
+
+    Returns (OSM index matched to each Overture row or NaN, distance in m)."""
+    o = osm.to_crs(METRIC)
+    v = ovt.to_crs(METRIC)
+    mo = pd.Series(np.nan, index=ovt.index, dtype=object)
+    md = pd.Series(np.nan, index=ovt.index, dtype=float)
+    if not len(o) or not len(v):
+        return mo, md
+    tree = cKDTree(np.column_stack([o.geometry.x, o.geometry.y]))
+    vx = np.column_stack([v.geometry.x, v.geometry.y])
+    pairs = []
+    for i, cand in enumerate(tree.query_ball_point(vx, radius)):
+        for j in cand:
+            if same_category and v["category"].iloc[i] != o["category"].iloc[j]:
+                continue
+            d = math.hypot(vx[i, 0] - o.geometry.x.iloc[j], vx[i, 1] - o.geometry.y.iloc[j])
+            pairs.append((d, i, j))
+    used_v, used_o = set(), set()
+    for d, i, j in sorted(pairs):
+        if i in used_v or j in used_o:
+            continue
+        used_v.add(i)
+        used_o.add(j)
+        mo.iloc[i] = o.index[j]
+        md.iloc[i] = round(d, 1)
+    return mo, md
+
+
+def food_places(places: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """Overture places used in the comparison: a food category and not closed."""
+    return places[places["category"].notna() & ~places["closed"]].copy()
+
+
+def band_labels(bands: list[float]) -> list[str]:
+    return [f"{lo:.1f}-{hi:.1f}" for lo, hi in zip(bands[:-1], bands[1:])] + ["n/a"]
+
+
+def assign_band(conf: pd.Series, bands: list[float]) -> pd.Series:
+    labels = band_labels(bands)
+    idx = np.searchsorted(np.asarray(bands[1:-1]), conf.fillna(-1).to_numpy(), side="right")
+    out = pd.Series([labels[i] for i in idx], index=conf.index)
+    return out.where(conf.notna(), "n/a")
+
+
+# --------------------------------------------------------------------------- #
+# 3. Counts
+# --------------------------------------------------------------------------- #
+def city_overlap(osm: gpd.GeoDataFrame, ovt: gpd.GeoDataFrame, cfg: OvertureConfig
+                 ) -> dict[str, Any]:
+    """City totals by radius: OSM, Overture, matched, OSM-only, Overture-only."""
+    out: dict[str, Any] = {"osm_total": int(len(osm)), "overture_food_total": int(len(ovt)),
+                           "by_radius": {}}
+    for r in cfg.radii_m:
+        m, _ = match(osm, ovt, r, cfg.same_category)
+        matched = m.notna()
+        res: dict[str, Any] = {"matched": int(matched.sum()),
+                               "osm_only": int(len(osm) - matched.sum()),
+                               "overture_only": int((~matched).sum()), "by_category": {},
+                               "overture_only_by_band": {}}
+        for c, g in ovt.groupby("category"):
+            n_osm = int((osm["category"] == c).sum())
+            res["by_category"][c] = {"osm": n_osm, "overture": int(len(g)),
+                                     "matched": int(matched[g.index].sum()),
+                                     "overture_only": int((~matched[g.index]).sum())}
+        band = assign_band(ovt["confidence"], cfg.bands)
+        res["overture_only_by_band"] = band[~matched].value_counts().sort_index().to_dict()
+        out["by_radius"][str(int(r))] = res
+    return out
+
+
+def section_counts(sections: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
+                   ovt: gpd.GeoDataFrame, id_col: str = "zone_id") -> pd.DataFrame:
+    """Per census section: OSM outlets, Overture-only outlets (all and healthy/fresh).
+
+    ``ovt`` must carry the ``matched`` column from :func:`match`."""
+    s = sections[[id_col, "geometry"]].to_crs(METRIC)
+
+    def count(points: gpd.GeoDataFrame, name: str) -> pd.Series:
+        if not len(points):
+            return pd.Series(dtype=int, name=name)
+        pts = points.to_crs(METRIC)[["geometry"]].reset_index(drop=True)
+        j = gpd.sjoin(pts, s, predicate="intersects")
+        j = j[~j.index.duplicated()]  # a point on a shared border counts once
+        return j.groupby(id_col).size().rename(name)
+
+    only = ovt[~ovt["matched"]]
+    parts = [count(osm, "osm"), count(osm[osm["healthy_fresh"]], "osm_fresh"),
+             count(only, "overture_only"),
+             count(only[only["healthy_fresh"]], "overture_only_fresh")]
+    t = pd.DataFrame({id_col: sections[id_col].to_numpy()}).set_index(id_col)
+    for p in parts:
+        t[p.name] = p
+    return t.fillna(0).astype(int).reset_index()
+
+
+# --------------------------------------------------------------------------- #
+# 4. Manual check: reliability of Overture-only places
+# --------------------------------------------------------------------------- #
+def reliability(checked: pd.DataFrame, cfg: OvertureConfig, seed: int = 0
+                ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Share of Overture-only places that are real open food shops, by confidence band.
+
+    ``checked``: one row per checked place with ``audit_id``, ``band``, ``category``,
+    ``healthy_fresh`` and ``verdict``. "Real" = open food shop (any category), "incerto"
+    rows are left out. CI: bootstrap over sections. Returns (summary, draws per band)."""
+    c = checked[checked["verdict"].isin(VERDICTS) & (checked["verdict"] != V_UNSURE)].copy()
+    c["real"] = c["verdict"].isin([V_OK, V_OTHER_FOOD])
+    c["right_cat"] = c["verdict"] == V_OK
+    rng = np.random.default_rng(seed)
+    secs = c["audit_id"].unique()
+    lo, hi = (1 - cfg.ci) / 2, 1 - (1 - cfg.ci) / 2
+    out: dict[str, Any] = {"n_checked": int(len(checked)), "n_decided": int(len(c)),
+                           "n_unsure": int((checked["verdict"] == V_UNSURE).sum()),
+                           "n_sections": int(len(secs)), "verdicts":
+                           checked["verdict"].value_counts().to_dict(), "by_band": {}}
+    draws: dict[str, np.ndarray] = {}
+    groups = {"all": c, **{b: g for b, g in c.groupby("band")},
+              "healthy_fresh": c[c["healthy_fresh"]]}
+    by_sec = {a: g for a, g in c.groupby("audit_id")}
+    for name, g in groups.items():
+        if not len(g):
+            continue
+        keys = set(g.index)
+        boot = np.empty(cfg.bootstrap)
+        for b in range(cfg.bootstrap):
+            pick = rng.choice(secs, size=len(secs), replace=True)
+            rows = pd.concat([by_sec[a] for a in pick])
+            rows = rows[rows.index.isin(keys)]
+            boot[b] = rows["real"].mean() if len(rows) else np.nan
+        ok = boot[~np.isnan(boot)]
+        out["by_band"][name] = {
+            "n": int(len(g)), "share_real_food_shop": round(float(g["real"].mean()), 4),
+            "share_right_category": round(float(g["right_cat"].mean()), 4),
+            "ci": [round(float(np.quantile(ok, lo)), 4), round(float(np.quantile(ok, hi)), 4)]
+            if len(ok) else [None, None]}
+        draws[name] = ok
+    return out, draws
+
+
+def corrected_recall(osm_n: int, overture_only_by_band: dict[str, int],
+                     p_by_band: dict[str, float], p_default: float) -> dict[str, float]:
+    """OSM completeness = OSM / (OSM + estimated real Overture-only shops).
+
+    An upper bound: shops missing from both OSM and Overture are not counted."""
+    extra = sum(n * p_by_band.get(b, p_default) for b, n in overture_only_by_band.items())
+    real = osm_n + extra
+    return {"osm": osm_n, "estimated_real_overture_only": round(extra, 1),
+            "recall_upper_bound": round(osm_n / real, 4) if real else None}
+
+
+# --------------------------------------------------------------------------- #
+# Check kit (20 sections of the OSM audit sample)
+# --------------------------------------------------------------------------- #
+def check_sample(audit_sample: pd.DataFrame, cfg: OvertureConfig, seed: int) -> pd.DataFrame:
+    """``per_stratum`` random sections per stratum + ``n_desert`` food-desert sections,
+    drawn from the OSM audit sample (audit_sample.csv) with a fixed seed."""
+    rng = np.random.default_rng(seed)
+    a = audit_sample.sort_values("audit_id").reset_index(drop=True)
+    pick = []
+    for (smp, _), g in a.groupby(["sample", "stratum"], sort=True):
+        k = cfg.n_desert if smp == "desert" else cfg.per_stratum
+        pick += list(rng.choice(g.index, size=min(k, len(g)), replace=False))
+    out = a.loc[sorted(pick)].copy()
+    # design weight of the check sample: stratum size / sections checked in the stratum
+    n = out.groupby("stratum")["audit_id"].transform("size")
+    out["check_weight"] = (out["stratum_N"] / n).where(out["sample"] == "random")
+    return out.reset_index(drop=True)
+
+
+def places_in_circles(sample: pd.DataFrame, places: gpd.GeoDataFrame, radius: float
+                      ) -> pd.DataFrame:
+    """Places within ``radius`` m of each sample centre (``lat``/``lon`` columns)."""
+    centres = gpd.GeoSeries(gpd.points_from_xy(sample["lon"], sample["lat"]),
+                            crs="EPSG:4326").to_crs(METRIC)
+    p = places.to_crs(METRIC).reset_index(drop=True)
+    if not len(p):
+        return pd.DataFrame(columns=["audit_id", "dist_m"])
+    tree = cKDTree(np.column_stack([p.geometry.x, p.geometry.y]))
+    rows = []
+    for aid, c in zip(sample["audit_id"], centres):
+        for j in tree.query_ball_point([c.x, c.y], radius):
+            q = p.geometry.iloc[j]
+            d = round(math.hypot(q.x - c.x, q.y - c.y))
+            rows.append({"audit_id": aid, "_j": j, "dist_m": d})
+    hits = pd.DataFrame(rows, columns=["audit_id", "_j", "dist_m"])
+    info = pd.DataFrame(p.drop(columns="geometry"))
+    ll = p.geometry.to_crs("EPSG:4326")
+    info["lat"], info["lon"] = ll.y.round(6), ll.x.round(6)
+    return (hits.merge(info, left_on="_j", right_index=True).drop(columns="_j")
+            .sort_values(["audit_id", "category", "dist_m"]).reset_index(drop=True))
+
+
+SHEET_PLACES = "Overture_da_controllare"
+SHEET_SECTIONS = "Sezioni"
+COL_VERDICT = "esiste? (scegli dal menu)"
+COL_BOTH = "negozi visti che mancano sia in OSM sia in Overture (facoltativo)"
+COL_DONE = "controllata (sì/no)"
+COL_NOTES = "note (niente nomi presi da Google)"
+
+
+def check_instructions(radius: float) -> list[str]:
+    r = int(radius)
+    return [
+        "COME CONTROLLARE (circa 2-3 minuti a sezione)",
+        "",
+        "1. Apri la mappa con 'python scripts/osm_audit_map.py --dir data/processed/"
+        "overture_compare' e clicca la sezione. Pallini pieni = negozi OSM; cerchi vuoti "
+        "tratteggiati = negozi che Overture ha e OSM no.",
+        "2. Per ogni riga del foglio Overture_da_controllare clicca 'cerca': Google Maps cerca "
+        "quel nome in quel punto.",
+        "3. Scegli dal menu nella colonna gialla:",
+        f"   - '{V_OK}': esiste, è aperto e la categoria è giusta;",
+        f"   - '{V_OTHER_FOOD}': esiste ed è aperto, vende alimentari ma è di un altro tipo "
+        "(es. segnato panificio ma è un alimentari);",
+        f"   - '{V_NOT_FOOD}': esiste ma è un bar, ristorante, tabacchi, ecc.;",
+        f"   - '{V_GONE}': Google lo dà chiuso definitivamente, o non c'è niente;",
+        f"   - '{V_UNSURE}': non riesci a capirlo (aggiungi una nota).",
+        f"4. Facoltativo, foglio Sezioni: se mentre guardi vedi negozi alimentari aperti dentro "
+        f"il cerchio di {r} m che non sono né OSM né Overture, scrivi QUANTI sono.",
+        "5. Scrivi 'sì' in 'controllata' quando hai finito la sezione. Puoi fermarti e "
+        "riprendere: il calcolo usa solo le sezioni controllate.",
+        "",
+        "REGOLE",
+        "- Google Maps solo come controllo manuale e privato: si scrivono solo scelte dal menu "
+        "e numeri, mai nomi, indirizzi o coordinate presi da Google.",
+        "- Le colonne gialle sono da compilare; non modificare le altre.",
+    ]
+
+
+def write_check_sheet(path: str | Path, sample: pd.DataFrame, places_hits: pd.DataFrame,
+                      osm_counts: pd.Series, labels: dict[str, str], radius: float) -> Path:
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+
+    from pfpl.osm_audit import gmaps_url, mapillary_url
+
+    yellow, grey = PatternFill("solid", fgColor="FFF2CC"), PatternFill("solid", fgColor="E7E6E6")
+    bold, link = Font(bold=True), Font(color="0563C1", underline="single")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Istruzioni"
+    for i, line in enumerate(check_instructions(radius), start=1):
+        ws.cell(i, 1, line).alignment = Alignment(wrap_text=True, vertical="top")
+        if line.isupper():
+            ws.cell(i, 1).font = bold
+    ws.column_dimensions["A"].width = 120
+
+    def style(ws, head, first_input, widths):
+        n = ws.max_row
+        for j, h in enumerate(head, start=1):
+            c = ws.cell(1, j)
+            c.font = bold
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+            c.fill = yellow if j >= first_input else grey
+            ws.column_dimensions[get_column_letter(j)].width = widths[j - 1]
+            if j >= first_input:
+                for i in range(2, n + 1):
+                    ws.cell(i, j).fill = yellow
+        ws.row_dimensions[1].height = 45
+        ws.freeze_panes = "B2"
+        return n
+
+    ws = wb.create_sheet(SHEET_PLACES)
+    head = ["audit_id", "ovt_id", "categoria", "nome su Overture", "tipo Overture", "confidence",
+            "fascia", "distanza dal centro (m)", "cerca su Google Maps", "Mapillary",
+            COL_VERDICT, COL_NOTES]
+    ws.append(head)
+    for _, h in places_hits.iterrows():
+        nm = h["name"] if isinstance(h.get("name"), str) and h["name"] else ""
+        conf = None if pd.isna(h.get("confidence")) else round(float(h["confidence"]), 2)
+        ws.append([h["audit_id"], h["ovt_id"], labels.get(h["category"], h["category"]),
+                   nm or "(senza nome)", h.get("primary", ""), conf, h["band"],
+                   int(h["dist_m"]), "cerca", "apri", None, None])
+        r = ws.max_row
+        ws.cell(r, 9).hyperlink = (gmaps_url(h["lat"], h["lon"], nm, 19) if nm
+                                   else gmaps_url(h["lat"], h["lon"], None, 20))
+        ws.cell(r, 10).hyperlink = mapillary_url(h["lat"], h["lon"], 18)
+        ws.cell(r, 9).font = ws.cell(r, 10).font = link
+    n = style(ws, head, 11, [9, 14, 24, 30, 24, 11, 9, 11, 12, 11, 36, 36])
+    if n > 1:
+        dv = DataValidation(type="list", formula1='"' + ",".join(VERDICTS) + '"',
+                            allow_blank=True, showErrorMessage=True,
+                            error="Scegli una voce dal menu")
+        ws.add_data_validation(dv)
+        dv.add(f"K2:K{n}")
+
+    ws = wb.create_sheet(SHEET_SECTIONS)
+    head = ["audit_id", "sezione ISTAT", "campione", "strato", "negozi OSM nel cerchio",
+            "negozi solo Overture nel cerchio", "Google Maps", COL_BOTH, COL_DONE, COL_NOTES]
+    ws.append(head)
+    n_only = places_hits.groupby("audit_id").size()
+    for _, s in sample.iterrows():
+        ws.append([s["audit_id"], str(s["zone_id"]),
+                   "casuale" if s["sample"] == "random" else "deserto alimentare", s["stratum"],
+                   int(osm_counts.get(s["audit_id"], 0)), int(n_only.get(s["audit_id"], 0)),
+                   "apri", None, None, None])
+        ws.cell(ws.max_row, 7).hyperlink = gmaps_url(s["lat"], s["lon"])
+        ws.cell(ws.max_row, 7).font = link
+    n = style(ws, head, 8, [9, 14, 16, 12, 11, 11, 11, 22, 12, 36])
+    if n > 1:
+        dv = DataValidation(type="whole", operator="between", formula1="0", formula2="200",
+                            allow_blank=True)
+        ws.add_data_validation(dv)
+        dv.add(f"H2:H{n}")
+        dv2 = DataValidation(type="list", formula1='"sì,no"', allow_blank=True)
+        ws.add_data_validation(dv2)
+        dv2.add(f"I2:I{n}")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(path)
+    return path
+
+
+def read_check_sheet(path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
+    """Returns (checked places of sections marked done, sections, warnings)."""
+    xl = pd.read_excel(path, sheet_name=[SHEET_PLACES, SHEET_SECTIONS], dtype=object)
+    p, s = xl[SHEET_PLACES], xl[SHEET_SECTIONS]
+    warn: list[str] = []
+    sec = pd.DataFrame({"audit_id": s["audit_id"].astype(str),
+                        "done": s[COL_DONE].astype(str).str.strip().str.lower()
+                        .isin({"sì", "si", "s", "yes", "x"}),
+                        "missing_both": pd.to_numeric(s[COL_BOTH], errors="coerce")})
+    pl = pd.DataFrame({"audit_id": p["audit_id"].astype(str), "ovt_id": p["ovt_id"].astype(str),
+                       "verdict": p[COL_VERDICT].map(
+                           lambda x: str(x).strip() if isinstance(x, str) else "")})
+    bad = pl["verdict"].ne("") & ~pl["verdict"].isin(VERDICTS)
+    for _, r in pl[bad].iterrows():
+        warn.append(f"{r['audit_id']}: verdict '{r['verdict']}' not in the menu, ignored")
+    pl.loc[bad, "verdict"] = ""
+    done = set(sec.loc[sec["done"], "audit_id"])
+    pend = pl[pl["audit_id"].isin(done) & (pl["verdict"] == "")]
+    for aid, g in pend.groupby("audit_id"):
+        warn.append(f"{aid}: {len(g)} place(s) without a verdict, left out")
+    return pl[pl["audit_id"].isin(done)], sec, warn
+
+
+# --------------------------------------------------------------------------- #
+# Low-access sensitivity with the real Overture-only positions
+# --------------------------------------------------------------------------- #
+def low_access_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
+                          extra: gpd.GeoDataFrame, acfg, masks: dict[str, np.ndarray],
+                          id_col: str = "zone_id") -> pd.DataFrame:
+    """Low-access population share when the Overture-only healthy/fresh places selected
+    by each boolean mask in ``masks`` are added to the OSM outlets."""
+    from pfpl import access
+
+    H = access.simple_walk_graph(G)
+    nodes = access.nodes_gdf(H, crs=acfg.crs_metric)
+    s = sec.to_crs(acfg.crs_metric)
+    origins = access.build_origins(s, nodes, acfg.origin_method, id_col)
+    pop = s.set_index(id_col)["pop_total"].fillna(0)
+    ok = pop >= acfg.min_population
+    total = float(pop.sum())
+    rule = acfg.targets[acfg.desert_target]
+    src = access.select_outlets(osm.to_crs(acfg.crs_metric), rule)
+    src = src.join(access.snap(src.geometry, nodes))[["node", "snap_m"]]
+    ex = extra.to_crs(acfg.crs_metric)
+    ex = ex.join(access.snap(ex.geometry, nodes))[["node", "snap_m"]]
+    rows = []
+    for name, m in masks.items():
+        add = ex[np.asarray(m, bool)]
+        dist = access.nearest_distance(H, pd.concat([src, add], ignore_index=True),
+                                       acfg.cutoff_m)
+        d = (origins["node"].map(dist).astype(float) + origins["snap_m"]).fillna(acfg.cutoff_m)
+        sd = (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
+        low = (sd > acfg.low_access_m).to_numpy() & ok.reindex(sd.index).fillna(False).to_numpy()
+        rows.append({"scenario": name, "n_added": int(len(add)),
+                     "share_pop_low_access": float(pop.reindex(sd.index)[low].sum() / total)})
+    return pd.DataFrame(rows)

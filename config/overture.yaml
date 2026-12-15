@@ -1,0 +1,38 @@
+# Automatic comparison of OSM food outlets with Overture Maps Places
+# (scripts/download_overture_places.py, scripts/compare_overture_osm.py,
+#  scripts/overture_check_results.py). Every change: record it in docs/decisions.md.
+
+download:
+  type: "place"
+  buffer_deg: 0.005           # bbox around the municipal boundary, then clipped to it
+
+# Overture place -> OSM food category (config/osm_food_tags.yaml).
+# Matched with regular expressions on taxonomy.primary, then on the taxonomy hierarchy and
+# basic_category (Overture removed the old `categories` field in September 2026).
+# Rules are tried in order; `exclude` wins over everything. CHECK category_inventory.csv
+# after the first download and adjust: the Overture taxonomy changes between releases.
+classify:
+  exclude: "restaurant|cafe|coffee|(^|_)bar($|_)|pub|pizz|ice_cream|gelat|catering|food_truck|fast_food|wholesale|liquor|wine|beer|tobacco|pet_|kitchen|equipment|delivery|vending|bistro|trattoria|osteria|snack|chips"
+  rules:
+    - {category: market,               pattern: "^(farmers|public|street|food|covered|indoor|fresh)_market$|^market$|marketplace"}
+    - {category: full_service_grocery, pattern: "supermarket|hypermarket|discount_(store|supermarket|grocery)"}
+    - {category: fresh_produce,        pattern: "fruit|vegetable|produce|greengrocer|farm_stand|farm_shop"}
+    - {category: fresh_protein,        pattern: "butcher|meat|seafood|fish|cheese|dairy|poultry"}
+    - {category: bakery,               pattern: "bak|pastry|patisser|bread|cake_shop"}
+    - {category: specialty,            pattern: "health_food|organic|frozen|specialty_food|gourmet"}
+    - {category: small_grocery,        pattern: "grocery|convenience|deli|food_store|minimarket|mini_market|general_store|food_shop"}
+
+compare:
+  match_radius_m: 50          # chosen default; results also reported for the radii below
+  radii_m: [25, 50, 100]
+  same_category: true         # a match needs the same food category
+  confidence_bands: [0.0, 0.3, 0.5, 0.7, 1.0]
+  drop_operating_status: ["permanently_closed", "closed"]
+
+check:
+  # manual reliability check: a subset of the 38 sections of the OSM audit sample
+  per_stratum: 4              # from the random sample, 4 strata -> 16 sections
+  n_desert: 4                 # plus 4 food-desert sections -> 20
+  bootstrap: 2000
+  ci: 0.95
+  draws: 40                   # low-access sensitivity draws
