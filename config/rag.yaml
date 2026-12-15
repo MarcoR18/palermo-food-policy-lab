@@ -12,6 +12,12 @@ city_aliases:                             # lower-case aliases used to detect ci
   Bari: [bari, barese]
   Roma: [roma, rome, romano, capitolina, capitale]
   MUFPP: [mufpp, milan urban food policy pact, patto di milano, milan pact, monitoring framework]
+# Optional: questions that name no city but ask which cities do something are routed to all
+# corpus cities, each with its own quota (regular expressions on the lower-case question
+# without accents). Proposed 2026-12-15 after the error analysis of the 7B run (Q028, Q032);
+# not active until measured. To switch it on, rename the key to all_cities_patterns.
+all_cities_patterns_proposed: ['\bcitta del corpus\b', '\bquali citta\b', '\bquale citta\b',
+                      '\btutte le citta\b', '\bciascuna citta\b', '\bwhich cities\b']
 # Cities that the corpus does not cover: a question about them is refused before retrieval
 # (scope guard). The eval report shows this rule separately from model abstentions.
 out_of_scope_places: [palermo, napoli, naples, firenze, florence, bologna, genova, venezia,
@@ -33,13 +39,57 @@ retrieval:
   top_k: 8                # passages passed to the generator
   city_filter: true       # restrict to the cities named in the question (+ MUFPP docs)
   per_city_quota: true    # comparison questions: interleave results city by city
+  # Optional second stage: a multilingual cross-encoder re-scores the best `pool` fused
+  # candidates (per city for comparison questions). Off until the retrieval comparison
+  # (scripts/eval_rag.py --retrieval-only) has been run on the user's machine; see
+  # docs/decisions.md. Alternative, slower and heavier (568M params): BAAI/bge-reranker-v2-m3
+  reranker:
+    enabled: false
+    model: cross-encoder/mmarco-mMiniLMv2-L12-H384-v1   # 118M params, multilingual incl. IT
+    # models compared by scripts/eval_rag.py --retrieval-only (loaded one at a time)
+    compare_models:
+      - cross-encoder/mmarco-mMiniLMv2-L12-H384-v1   # ~0.5 GB, fast on CPU
+      - BAAI/bge-reranker-v2-m3                      # 568M params, ~2.3 GB RAM, slower
+    pool: 30
+    max_length: 512
+    batch_size: 16
 
 generation:
-  backend: extractive     # extractive (no LLM, default) | ollama (local LLM)
+  # extractive (no LLM, default, offline) | ollama (local LLM) | anthropic | openai_compat
+  backend: extractive
   ollama_url: http://localhost:11434
   ollama_model: qwen2.5:7b-instruct
-  temperature: 0.0
+  temperature: 0.0        # Ollama only; the Anthropic API does not take sampling parameters
   max_context_passages: 6
+  # Optional API backend. Credentials from the environment (ANTHROPIC_API_KEY or an
+  # `ant auth login` profile), never in this file. The model that answered is logged per item.
+  anthropic_model: claude-opus-5-5
+  anthropic_effort: medium   # low | medium | high | xhigh | max
+  # Hard spending cap for one run of an API backend (USD). Each request is sent only if its
+  # worst case (exact prompt tokens + api_max_output_tokens) still fits: see src/pfpl/rag/cost.py
+  max_cost_usd: 3.0          # chosen by the author for the 44-question run (2026-12-15)
+  api_max_output_tokens: 4000   # output incl. thinking; bounds the worst case per question
+  typical_output_tokens: 1200   # only for the --estimate-cost preview (a guess, not a limit)
+  # Optional generic backend for any OpenAI-compatible endpoint. Default: the local Ollama
+  # (free, no key). For a paid provider set base_url, model, the NAME of the environment
+  # variable that holds the key, and the two prices from the provider's price page.
+  openai_compat:
+    base_url: http://localhost:11434/v1
+    model: qwen2.5:7b-instruct
+    api_key_env: ""            # e.g. MISTRAL_API_KEY (the variable name, never the key)
+    price_in_usd_per_mtok: null
+    price_out_usd_per_mtok: null
+    max_output_tokens: 1500
+    temperature: 0.0
+  # LLM prompt: v1 = original free text, v2 = strict abstention, v3 = one fact per line
+  # with its passage number (use with constrained: true)
+  prompt_version: v3
+  # Check every line of an LLM answer in code: drop lines without a valid citation or with a
+  # number that is not in the cited passages; flag compared cities with no supported line.
+  constrained: true
+  # Also drop lines whose content words are mostly absent from the cited passages. Off (0):
+  # English MUFPP passages answered in Italian would be dropped wrongly.
+  min_token_support: 0.0
   # extractive backend: abstain when the best dense similarity is below this value.
   # Provisional: calibrate with eval_rag.py --calibrate on the answerable/unanswerable items.
   abstain_min_dense: 0.80

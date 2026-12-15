@@ -1,4 +1,9 @@
-"""Hybrid retrieval: BM25 (lexical) + multilingual embeddings (dense), fused with RRF.
+"""Hybrid retrieval: BM25 (lexical) + multilingual embeddings (dense), fused with RRF,
+optionally followed by a cross-encoder reranker.
+
+* Reranking (optional): the top ``rerank_pool`` fused candidates are re-scored by a
+  multilingual cross-encoder that reads question and passage together, and the best
+  ``top_k`` are kept. It only reorders candidates that BM25 or the embeddings already found.
 
 * City routing: cities named in the question restrict the search to their documents
   (MUFPP framework documents stay searchable). Comparison questions get a per-city quota so
@@ -53,6 +58,29 @@ class SentenceTransformerEmbedder:
         ).astype(np.float32)
 
 
+class Reranker(Protocol):
+    def score(self, query: str, passages: list[str]) -> np.ndarray: ...
+
+
+class CrossEncoderReranker:
+    """Local cross-encoder (downloaded once from the Hugging Face hub, then cached)."""
+
+    def __init__(self, model_name: str, max_length: int = 512, batch_size: int = 16):
+        from sentence_transformers import CrossEncoder
+
+        self.model_name = model_name
+        self.model = CrossEncoder(model_name, device="cpu", max_length=max_length)
+        self.batch_size = batch_size
+
+    def score(self, query: str, passages: list[str]) -> np.ndarray:
+        if not passages:
+            return np.zeros(0, dtype=np.float32)
+        s = self.model.predict(
+            [(query, p) for p in passages], batch_size=self.batch_size, show_progress_bar=False
+        )
+        return np.asarray(s, dtype=np.float32).reshape(-1)
+
+
 @dataclass
 class Hit:
     chunk: Chunk
@@ -60,6 +88,7 @@ class Hit:
     dense: float = float("nan")
     bm25: float = float("nan")
     rank: int = 0
+    rerank: float = float("nan")  # cross-encoder score (nan when no reranker was used)
 
     @property
     def cite(self) -> str:
@@ -71,11 +100,20 @@ class QueryInfo:
     cities: list[str] = field(default_factory=list)
     out_of_scope: list[str] = field(default_factory=list)
     mentions_mufpp: bool = False
+    all_cities: bool = False  # "quali città del corpus...": every corpus city, one quota each
 
 
 def analyse_query(
-    q: str, city_aliases: dict[str, list[str]], out_of_scope_places: list[str]
+    q: str,
+    city_aliases: dict[str, list[str]],
+    out_of_scope_places: list[str],
+    all_cities_patterns: list[str] | None = None,
 ) -> QueryInfo:
+    """Cities named in the question, places outside the corpus, MUFPP mentions.
+
+    A question that names no city but asks which cities do something ("quali città del
+    corpus...", matched by `all_cities_patterns`) is routed to every corpus city.
+    """
     qn = " " + re.sub(r"[^a-z0-9 ]", " ", strip_accents(q.lower())) + " "
     info = QueryInfo()
     for city, aliases in city_aliases.items():
@@ -88,6 +126,10 @@ def analyse_query(
     if info.mentions_mufpp and "Milano" in info.cities and not re.search(r"\bmilano\b", qn):
         info.cities.remove("Milano")
     info.out_of_scope = [p for p in out_of_scope_places if f" {p} " in qn]
+    if not info.cities and not info.out_of_scope and all_cities_patterns:
+        if any(re.search(pat, qn) for pat in all_cities_patterns):
+            info.cities = [c for c in city_aliases if c != "MUFPP"]
+            info.all_cities = True
     return info
 
 
@@ -101,13 +143,18 @@ def rrf(rankings: list[list[int]], k: int = 60) -> dict[int, float]:
 
 class HybridIndex:
     def __init__(
-        self, chunks: list[Chunk], embeddings: np.ndarray | None, embedder: Embedder | None = None
+        self,
+        chunks: list[Chunk],
+        embeddings: np.ndarray | None,
+        embedder: Embedder | None = None,
+        reranker: Reranker | None = None,
     ):
         from rank_bm25 import BM25Okapi
 
         self.chunks = chunks
         self.emb = embeddings
         self.embedder = embedder
+        self.reranker = reranker
         self._tok = [tokenize(chunk_header(c) + c.text) for c in chunks]
         self.bm25 = BM25Okapi(self._tok)
         self.city = np.array([c.city for c in chunks])
@@ -127,14 +174,16 @@ class HybridIndex:
             np.save(out_dir / "embeddings.npy", self.emb)
 
     @classmethod
-    def load(cls, out_dir: Path, embedder: Embedder | None = None) -> HybridIndex:
+    def load(
+        cls, out_dir: Path, embedder: Embedder | None = None, reranker: Reranker | None = None
+    ) -> HybridIndex:
         with open(out_dir / "chunks.jsonl", encoding="utf-8") as f:
             chunks = [Chunk(**json.loads(line)) for line in f]
         p = out_dir / "embeddings.npy"
         emb = np.load(p) if p.exists() else None
         if emb is not None and len(emb) != len(chunks):
             raise ValueError("embeddings.npy does not match chunks.jsonl: rebuild the index")
-        return cls(chunks, emb, embedder)
+        return cls(chunks, emb, embedder, reranker)
 
     # ---------------------------------------------------------------- search
     def _mask(
@@ -166,7 +215,13 @@ class HybridIndex:
         rrf_k: int = 60,
         doc_ids: list[str] | None = None,
         mode: str = "hybrid",
+        rerank_pool: int = 0,
     ) -> list[Hit]:
+        """Top passages for `query`.
+
+        With a reranker attached and ``rerank_pool > 0``, the best ``rerank_pool`` fused
+        candidates are re-scored by the cross-encoder and the best ``top_k`` are returned.
+        """
         mask = self._mask(cities, include_mufpp, doc_ids)
         idx = np.flatnonzero(mask)
         if idx.size == 0:
@@ -183,9 +238,25 @@ class HybridIndex:
             order = idx[np.argsort(-dense[idx], kind="stable")][:k_dense]
             rankings.append([int(i) for i in order])
         fused = rrf(rankings, rrf_k)
-        best = sorted(fused, key=lambda i: -fused[i])[:top_k]
+        ordered = sorted(fused, key=lambda i: -fused[i])
+        rr: dict[int, float] = {}
+        if self.reranker is not None and rerank_pool > 0 and ordered:
+            pool = ordered[: max(rerank_pool, top_k)]
+            texts = [chunk_header(self.chunks[i]) + self.chunks[i].text for i in pool]
+            scores = self.reranker.score(query, texts)
+            rr = {i: float(s) for i, s in zip(pool, scores, strict=True)}
+            # stable: ties keep the fused order
+            ordered = sorted(pool, key=lambda i: -rr[i])
+        best = ordered[:top_k]
         return [
-            Hit(self.chunks[i], fused[i], float(dense[i]), float(bm[i]), r + 1)
+            Hit(
+                self.chunks[i],
+                fused[i],
+                float(dense[i]),
+                float(bm[i]),
+                r + 1,
+                rr.get(i, float("nan")),
+            )
             for r, i in enumerate(best)
         ]
 
@@ -198,12 +269,18 @@ class HybridIndex:
         per_city_quota: bool = True,
         **kw,
     ) -> list[Hit]:
-        """City-aware search: filter by named cities; interleave when several are named."""
+        """City-aware search: filter by named cities; interleave when several are named.
+
+        With several cities, each city gets its own quota; when the question also mentions
+        the MUFPP, the MUFPP documents get a quota too (questions such as "which indicator
+        ... and which cities ...").
+        """
         cities = info.cities if city_filter else None
         if not cities or len(cities) == 1 or not per_city_quota:
             return self.search(query, top_k, cities=cities, include_mufpp=info.mentions_mufpp, **kw)
-        per = max(2, -(-top_k // len(cities)))
-        lists = [self.search(query, per, cities=[c], include_mufpp=False, **kw) for c in cities]
+        buckets = list(cities) + (["MUFPP"] if info.mentions_mufpp else [])
+        per = max(2, -(-top_k // len(buckets)))
+        lists = [self.search(query, per, cities=[c], include_mufpp=False, **kw) for c in buckets]
         out, seen = [], set()
         for r in range(per):
             for lst in lists:

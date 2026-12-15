@@ -60,6 +60,21 @@ def retrieval_metrics(ranked: list[tuple[str, int]], gold, ks=(1, 3, 5, 10), tol
     return out
 
 
+def first_gold_rank(ranked: list[tuple[str, int]], gold, tol=1) -> int | None:
+    """1-based rank of the first retrieved passage that matches the gold, or None."""
+    return next((i + 1 for i, (d, p) in enumerate(ranked) if is_match(d, p, gold, tol)), None)
+
+
+def sign_test(wins: int, losses: int) -> float:
+    """Two-sided exact sign test (ties excluded): is the change better than chance?"""
+    n = wins + losses
+    if n == 0:
+        return 1.0
+    k = min(wins, losses)
+    p = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
+    return min(1.0, 2 * p)
+
+
 def citation_metrics(cites: list[str], gold, tol=1) -> dict:
     parsed = [p for p in (parse_cite(c) for c in cites) if p]
     if not parsed:

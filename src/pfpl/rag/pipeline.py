@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from pfpl.rag.retrieval import HybridIndex, SentenceTransformerEmbedder
+from pfpl.rag.retrieval import CrossEncoderReranker, HybridIndex, SentenceTransformerEmbedder
 from pfpl.rag.text import Page, chunk_pages, load_document_pages
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -101,10 +101,50 @@ def make_embedder(cfg: dict) -> SentenceTransformerEmbedder:
     )
 
 
-def open_index(cfg: dict, dense: bool = True) -> HybridIndex:
+def reranker_cfg(cfg: dict) -> dict:
+    """Reranker settings with defaults (the block is optional in config/rag.yaml)."""
+    d = {
+        "enabled": False,
+        "model": "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+        "pool": 30,
+        "max_length": 512,
+        "batch_size": 16,
+    }
+    d.update(cfg["retrieval"].get("reranker") or {})
+    return d
+
+
+def make_reranker(cfg: dict) -> CrossEncoderReranker:
+    r = reranker_cfg(cfg)
+    return CrossEncoderReranker(r["model"], r["max_length"], r["batch_size"])
+
+
+def search_kwargs(cfg: dict, rerank: bool | None = None) -> dict:
+    """Keyword arguments for HybridIndex.search_routed taken from config/rag.yaml.
+
+    ``rerank=None`` follows the config; True/False forces it (the index still needs a
+    reranker attached, see `open_index`).
+    """
+    r = cfg["retrieval"]
+    rc = reranker_cfg(cfg)
+    use = rc["enabled"] if rerank is None else rerank
+    return {
+        "city_filter": r["city_filter"],
+        "per_city_quota": r["per_city_quota"],
+        "k_bm25": r["k_bm25"],
+        "k_dense": r["k_dense"],
+        "rrf_k": r["rrf_k"],
+        "rerank_pool": int(rc["pool"]) if use else 0,
+    }
+
+
+def open_index(cfg: dict, dense: bool = True, rerank: bool | None = None) -> HybridIndex:
+    """Load the saved index. ``rerank=None`` loads the reranker only if enabled in config."""
     od = out_dir(cfg)
     if not (od / "chunks.jsonl").exists():
         raise SystemExit("Index not found: run scripts/build_rag_index.py first")
     has_emb = (od / "embeddings.npy").exists()
     embedder = make_embedder(cfg) if dense and has_emb else None
-    return HybridIndex.load(od, embedder)
+    use_rr = reranker_cfg(cfg)["enabled"] if rerank is None else rerank
+    reranker = make_reranker(cfg) if use_rr else None
+    return HybridIndex.load(od, embedder, reranker)

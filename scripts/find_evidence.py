@@ -39,7 +39,7 @@ def main() -> int:
     ap.add_argument("--city")
     a = ap.parse_args()
     cfg = load_config()
-    index = open_index(cfg, dense=False)
+    index = open_index(cfg, dense=False, rerank=False)
 
     if a.grep:
         rx = re.compile(a.grep, re.I)
@@ -56,7 +56,12 @@ def main() -> int:
         ev = ev[ev.qid.isin(a.qid)]
     rows = []
     for r in ev.itertuples():
-        info = analyse_query(r.question, cfg["city_aliases"], cfg["out_of_scope_places"])
+        info = analyse_query(
+            r.question,
+            cfg["city_aliases"],
+            cfg["out_of_scope_places"],
+            cfg.get("all_cities_patterns"),
+        )
         hits = index.search(
             r.question,
             top_k=a.k,
