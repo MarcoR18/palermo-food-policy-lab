@@ -111,7 +111,7 @@ def main() -> int:
         print(json.dumps(res, indent=2))
         return 0
 
-    index = open_index(cfg, dense=not a.no_dense)
+    index = open_index(cfg, dense=not a.no_dense, rerank=False)
     mc = cfg["mufpp_matrix"]
     m = build_matrix(index, ind, cities, mc["top_k"], mc["evidence_min"], mc["weak_min"])
     m.to_csv(od / "matrix_long.csv", index=False, encoding="utf-8-sig")

@@ -403,3 +403,238 @@ def test_strip_running_lines_reveals_stamped_scans():
     stamp = "La presente copia informatica è conforme al documento originale"
     assert strip_running_lines([stamp] * 5 + [stamp + "\ntesto vero"]) == [""] * 5 + ["testo vero"]
     assert strip_running_lines([stamp] * 2) == [stamp] * 2  # too few pages to tell
+
+
+# ------------------------------------------------------------------ reranker
+
+
+class FakeReranker:
+    """Scores a passage by how many times it contains `word` (a stand-in cross-encoder)."""
+
+    def __init__(self, word):
+        self.word, self.calls = word, 0
+
+    def score(self, query, passages):
+        self.calls += 1
+        return np.array([p.lower().count(self.word) for p in passages], dtype=np.float32)
+
+
+def test_reranker_reorders_pool_and_reports_scores():
+    chunks = chunk_pages(PAGES, 40, 10, 5)
+    emb = FakeEmbedder()
+    plain = HybridIndex(chunks, HybridIndex.embed_chunks(chunks, emb), emb)
+    rr = FakeReranker("agro")
+    idx = HybridIndex(chunks, plain.emb, emb, rr)
+    q = "Roma cibo"
+    base = idx.search(q, top_k=3)  # rerank_pool=0: same as without a reranker
+    assert [h.chunk.chunk_id for h in base] == [h.chunk.chunk_id for h in plain.search(q, 3)]
+    assert rr.calls == 0 and math.isnan(base[0].rerank)
+    hits = idx.search(q, top_k=3, rerank_pool=10)
+    assert rr.calls == 1
+    assert hits[0].chunk.doc_id == "RM_001" and hits[0].chunk.page == 3  # "Agro Romano"
+    assert hits[0].rerank >= hits[1].rerank and [h.rank for h in hits] == [1, 2, 3]
+
+
+def test_reranker_runs_per_city_on_comparison_questions(cfg):
+    chunks = chunk_pages(PAGES, 40, 10, 5)
+    emb = FakeEmbedder()
+    idx = HybridIndex(chunks, HybridIndex.embed_chunks(chunks, emb), emb, FakeReranker("cibo"))
+    info = analyse_query("Confronta Milano e Roma", cfg["city_aliases"], cfg["out_of_scope_places"])
+    hits = idx.search_routed("governance del cibo", info, top_k=4, rerank_pool=10)
+    assert {h.chunk.city for h in hits} == {"Milano", "Roma"}
+    assert idx.reranker.calls == 2
+
+
+def test_search_kwargs_follow_config(cfg):
+    from pfpl.rag.pipeline import reranker_cfg, search_kwargs
+
+    rc = reranker_cfg(cfg)
+    assert search_kwargs(cfg, rerank=True)["rerank_pool"] == rc["pool"] > 0
+    assert search_kwargs(cfg, rerank=False)["rerank_pool"] == 0
+    expected = rc["pool"] if rc["enabled"] else 0
+    assert search_kwargs(cfg)["rerank_pool"] == expected
+
+
+# ------------------------------------------------------------------ constrained answers
+
+
+def test_split_claims_handles_lists_and_citation_after_full_stop():
+    from pfpl.rag.generate import split_claims
+
+    raw = (
+        "- Il Consiglio è istituito con Deliberazione n. 38 del 2021. [1]\n"
+        "- Ha 205 realtà [1, 2]. Si riunisce ogni anno [2].\n"
+        "1. Terzo fatto [3]"
+    )
+    assert split_claims(raw) == [
+        "Il Consiglio è istituito con Deliberazione n. 38 del 2021 [1].",
+        "Ha 205 realtà [1, 2].",
+        "Si riunisce ogni anno [2].",
+        "Terzo fatto [3]",
+    ]
+
+
+def test_numbers_in_normalises_separators():
+    from pfpl.rag.generate import numbers_in
+
+    assert numbers_in("16.987.305 pasti, l'84% [3]") == {"16987305", "84"}
+    assert numbers_in("1,50 euro e 2.0 kg") == {"1.5", "2"}
+    assert numbers_in("dal 2015 al 2021") == {"2015", "2021"}
+
+
+def _hits_for(index, q, n=3):
+    return index.search(q, n)
+
+
+def test_constrain_output_drops_unsupported_lines(index):
+    from pfpl.rag.generate import constrain_output
+
+    hits = _hits_for(index, "Consiglio del Cibo Roma deliberazione")
+    k = next(i for i, h in enumerate(hits, 1) if h.chunk.doc_id == "RM_001" and h.chunk.page == 1)
+    raw = (
+        f"- Roma Capitale istituisce il Consiglio del Cibo [{k}].\n"
+        "- È un organo consultivo.\n"  # no citation
+        f"- Ha un bilancio di 500.000 euro [{k}].\n"  # number not in the passage
+        f"- Delibera 38/2021 [{k}]."  # number from the document title: kept
+    )
+    c = constrain_output(raw, hits, n_ctx=3, question="Che cos'è il Consiglio del Cibo?")
+    assert not c["abstained"]
+    assert c["answer"].count("\n") == 1 and "RM_001 p.1" in c["answer"]
+    assert len(c["dropped"]) == 2
+    assert c["dropped"][0].startswith("no_citation")
+    assert c["dropped"][1].startswith("number_not_in_source (500000)")
+    assert c["citations"] == ["RM_001 p.1", "RM_001 p.1"]
+
+
+def test_constrain_output_abstentions(index):
+    from pfpl.rag.generate import constrain_output
+
+    hits = _hits_for(index, "Consiglio del Cibo")
+    c = constrain_output("NOT_IN_CORPUS", hits, 3)
+    assert c["abstained"] and c["abstain_reason"] == "model"
+    c = constrain_output("- Un fatto senza fonte.\n- Altro fatto [9].", hits, 3)
+    assert c["abstained"] and c["abstain_reason"] == "no_supported_claim" and c["invalid"] == 1
+
+
+def test_constrain_output_flags_missing_city(index, cfg):
+    from pfpl.rag.generate import constrain_output
+
+    q = "Confronta Milano e Roma sugli sprechi"
+    info = analyse_query(q, cfg["city_aliases"], cfg["out_of_scope_places"])
+    hits = index.search_routed("hub spreco eccedenze consiglio", info, top_k=4)
+    k = next(i for i, h in enumerate(hits, 1) if h.chunk.city == "Milano")
+    raw = f"- Gli hub recuperano le eccedenze [{k}].\n- Roma: NOT_IN_CORPUS"
+    c = constrain_output(raw, hits, n_ctx=4, question=q, cities=info.cities)
+    assert c["missing_cities"] == ["Roma"]
+    assert c["answer"].endswith("Roma: i passaggi recuperati non contengono questa informazione.")
+    assert not c["dropped"]
+
+
+def test_prompt_v3_names_cities_only_for_comparisons(index):
+    from pfpl.rag.generate import build_prompt
+
+    hits = _hits_for(index, "Consiglio del Cibo")
+    p1 = build_prompt("Domanda?", hits, 2, "v3", ["Roma"])
+    p2 = build_prompt("Domanda?", hits, 2, "v3", ["Milano", "Roma"])
+    assert "ciascuna città" not in p1 and "Milano e Roma" in p2
+    assert "[1]" in p1 and "[3]" not in p1  # only n_ctx passages
+    assert "{" not in build_prompt("Domanda?", hits, 2, "v1")
+
+
+def test_ollama_constrained_answer(index, monkeypatch):
+    hits = index.search("Consiglio del Cibo", 2)
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "response": "- Il Consiglio del Cibo esiste [1].\n- Inventato 1999 [1].",
+                "model": "qwen2.5:7b-instruct",
+            }
+
+    monkeypatch.setattr("pfpl.rag.generate.requests.post", lambda *a, **k: FakeResponse())
+    a = ollama_answer("Consiglio?", hits, "http://x", "m", n_ctx=2, constrained=True)
+    assert not a.abstained and a.model_id == "qwen2.5:7b-instruct"
+    assert a.answer == f"- Il Consiglio del Cibo esiste [{hits[0].cite}]."
+    assert len(a.dropped) == 1 and "1999" in a.dropped[0]
+    assert "Inventato" in a.raw_output
+
+
+# ------------------------------------------------------------------ Anthropic backend (faked)
+
+
+class FakeAnthropic:
+    """Stands in for anthropic.Anthropic(): records the request, returns a canned reply."""
+
+    def __init__(self, text, stop_reason="end_turn", model="claude-opus-5-5"):
+        outer = self
+        self.kwargs = None
+
+        class _Block:
+            type = "text"
+
+        block = _Block()
+        block.text = text
+
+        class _Resp:
+            content = [block]
+
+        _Resp.stop_reason, _Resp.model = stop_reason, model
+
+        class _Messages:
+            def create(self, **kw):
+                outer.kwargs = kw
+                return _Resp()
+
+        class _Beta:
+            messages = _Messages()
+
+        self.beta = _Beta()
+
+
+def test_anthropic_answer_logs_model_and_checks_lines(index):
+    from pfpl.rag.generate import anthropic_answer
+
+    hits = index.search("Consiglio del Cibo", 2)
+    client = FakeAnthropic("- Il Consiglio del Cibo esiste [1].")
+    a = anthropic_answer("Consiglio?", hits, "claude-opus-5-5", n_ctx=2, client=client)
+    assert not a.abstained and a.backend == "anthropic" and a.model_id == "claude-opus-5-5"
+    assert a.citations == [hits[0].cite]
+    kw = client.kwargs
+    assert kw["model"] == "claude-opus-5-5" and kw["output_config"] == {"effort": "medium"}
+    assert "temperature" not in kw and kw["fallbacks"] == "default"
+    assert "PASSAGGI" in kw["messages"][0]["content"]
+
+
+def test_anthropic_refusal_is_an_abstention(index):
+    from pfpl.rag.generate import anthropic_answer
+
+    hits = index.search("Consiglio del Cibo", 2)
+    a = anthropic_answer("x", hits, "m", client=FakeAnthropic("", stop_reason="refusal"))
+    assert a.abstained and a.abstain_reason == "refusal"
+
+
+# ------------------------------------------------------------------ retrieval comparison
+
+
+def test_first_gold_rank_and_sign_test():
+    gold = [("RM_001", 3)]
+    assert E.first_gold_rank([("MI_001", 1), ("RM_001", 4)], gold) == 2
+    assert E.first_gold_rank([("MI_001", 1)], gold) is None
+    assert E.sign_test(0, 0) == 1.0
+    assert E.sign_test(5, 0) == pytest.approx(0.0625)
+    assert E.sign_test(3, 3) == 1.0
+
+
+def test_all_cities_rule_routes_to_every_city_plus_mufpp(index, cfg):
+    pats = cfg.get("all_cities_patterns") or cfg["all_cities_patterns_proposed"]
+    q = "Quale indicatore MUFPP misura lo spreco, e quali città del corpus lo usano?"
+    info = analyse_query(q, cfg["city_aliases"], cfg["out_of_scope_places"], pats)
+    assert info.all_cities and info.cities == ["Milano", "Torino", "Bari", "Roma"]
+    assert info.mentions_mufpp
+    hits = index.search_routed("spreco eccedenze consiglio categories", info, top_k=6)
+    assert {"Milano", "Roma", "MUFPP"} <= {h.chunk.city for h in hits}
+    named = analyse_query("Quale città tra Milano e Roma?", cfg["city_aliases"], [], pats)
+    assert named.cities == ["Milano", "Roma"] and not named.all_cities
