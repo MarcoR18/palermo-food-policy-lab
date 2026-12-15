@@ -242,3 +242,33 @@ emptied answers:
 Wrong answers the checks cannot catch remain: Q016 says "Sì, Bari ha..." citing the
 metropolitan-level act, Q035 mixes documents. Some answers are hard to read (bare repeated
 dates in Q036). The comparison with v1 is indicative: v1 was graded against gold set v1.0.
+
+### Where the 23 non-correct 7B v3 answers go wrong
+
+Each answer graded partially correct or wrong was traced back to the passages the model saw
+(the first 6 of the ranked list) and to the gold pages (±1 page, as in the metrics). Details per
+item are in `results/qwen2.5-7b_v3_error_diagnosis.csv`.
+
+| stage | items | what happened |
+|---|---|---|
+| answer generation | 12 | the deciding passage was given to the model, which ignored it, misread it or answered only part (Q001, Q010, Q011, Q013, Q014, Q015, Q016, Q018, Q023, Q033, Q034, Q036) |
+| retrieval | 9 | the needed passage, or the one for one city or one part, was not among the 6 given (Q004, Q006, Q019, Q027, Q028, Q029, Q031, Q032, Q035) |
+| checks | 1 | Q009, line split at "mecc." (fixed in PR 26) |
+| gold set | 1 | Q030: the answer "35%" is a real figure on MI_004 p.63 (organic share of menu items), not the 51% of purchases in the gold set |
+
+What follows from it:
+
+* The largest group is the model, not the search: in 12 of 23 cases the right text was in front
+  of it. Typical patterns are generic lines instead of the named project (Q013 TOCC, Q014 Banco
+  Alimentare), preferring one document over another given one (Q018, Q023), all-or-nothing
+  refusals when only half the answer is available (Q033), and the Comune / Città Metropolitana
+  confusion (Q016). These are the cases a stronger model should fix; the Claude run will show it.
+* Retrieval misses fall into three kinds: a cut-off just below 6 (Q019 at rank 7, the TARI part
+  of Q004 at ranks 8-9), comparison or mapping questions where one city gets no passage (Q027,
+  Q028, Q029, Q031), and pages never retrieved (Q006, Q032, Q035).
+* Candidate changes, not yet tested: give the model 8 passages instead of 6 (Q019, Q004; cost:
+  longer prompts, slower on CPU); for comparison questions, reserve passages per named city and,
+  when no city is named, per city of the corpus (Q028; the "all cities" rule was mixed in the
+  BM25-only test); review Q030 in the gold set.
+* Limits: the trace is at page level (the model sees chunks, and a page may have several);
+  ranks come from the re-run of retrieval with the same configuration, which is deterministic.
