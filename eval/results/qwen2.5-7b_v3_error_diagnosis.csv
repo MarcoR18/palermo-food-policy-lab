@@ -1,0 +1,24 @@
+qid,grade,stage,gold_rank_in_retrieved,detail
+Q001,sbagliata,generation,1,"Evidence at ranks 1-2 (MI_002 p.2). The model cited passage [3] for the date; the check dropped the line as designed, the date line had no citation."
+Q004,parzialmente giusta,retrieval,1 (hub); 8-9 (TARI),"Hub part answered. The TARI reduction is on MI_005 p.11 / MI_004 p.96, ranks 8-9, outside the 6 passages given to the model."
+Q006,parzialmente giusta,retrieval,"1 (page), content absent","MI_006 p.1 is given but does not contain pacchi, social market or mense; the page that does (MI_006 p.2) is not among the 6 passages."
+Q009,sbagliata,checks,1,Checks bug: line split at 'mecc.' (fixed in PR 26). The original line gives the act number but not the date.
+Q010,parzialmente giusta,generation,2,TO_004 p.8 is given; the model listed the partners that joined in 2020-2023 (Città di Torino, Città Metropolitana, Ires, Urban Lab, Regione) as its promoters, instead of the four founders of 2015.
+Q011,parzialmente giusta,generation,1-6,"Porta Palazzo/RePoPP answered; the general aim for markets (TO_001 p.6, rank 6) was given but not used."
+Q013,sbagliata,generation,3,TO_002 p.6 (rank 3) names the TOCC project; the model wrote generic lines on urban gardens instead.
+Q014,sbagliata,generation,2-4,TO_004 p.124 (ranks 2-4) names Banco Alimentare and Torino Solidale; the model gave a generic sentence.
+Q015,sbagliata,generation,1-2,Evidence at ranks 1-2 (TO_001 p.7). The model listed the criteria without any citation; the check dropped every line as designed.
+Q016,sbagliata,generation,1-5,"BA_001 p.8 is given and distinguishes Comune (Delibera 37/25 only starts the process) from Città Metropolitana (203/23). The model answered 'Sì, Bari ha' with the metropolitan act."
+Q018,parzialmente giusta,generation,5 (BA_001 p.8),BA_001 p.8 (rank 5) names Bari Social Food; the model used only the metropolitan plan BA_004 (planned actions).
+Q019,sbagliata,retrieval,7,"Gold page BA_001 p.8 at rank 7, one place beyond the 6 passages given to the model. The model abstained correctly given what it saw."
+Q023,parzialmente giusta,generation,1,RM_003 p.15 (rank 1) states the aim for the agro romano; the model answered from RM_003 p.33 (new farms for young people and women).
+Q027,parzialmente giusta,retrieval,Milano 1-5; Roma none,"Milan side answered. No gold page for Rome (RM_002 p.12, RM_001 p.9) among the 6 passages; the Rome line cites RM_003 p.36."
+Q028,parzialmente giusta,retrieval,Milano 1-6; Roma none,"All 6 passages are from Milan: the question names no city, so routing gives no Rome passage and the 'announced only' for Rome cannot appear."
+Q029,parzialmente giusta,retrieval,7-8,Neither city's gold page is among the 6 passages. The model also attributed a Bari document (BA_003 p.6) to Torino.
+Q030,sbagliata,gold set,none,MI_004 p.38 (51% organic purchases 2018) not retrieved. The answer 'Milano: 35%' is on MI_004 p.63 (35% of organic items in the 2017/18 winter menus): a different but real figure. Gold set may need to accept it.
+Q031,parzialmente giusta,retrieval,1 (indicator); cities none,"Indicator 1 answered from MUFPP_003 p.20. The city pages (MI_004 p.10, TO_001 p.4) are not among the 6 passages."
+Q032,parzialmente giusta,retrieval,none,No gold page in the 6 passages; indicator 44 taken from MI_004 p.143. Tonnage figures for Milan and Turin were not given.
+Q033,sbagliata,generation,1-3 (Rome); none (indicator),RM_003 p.18 (ranks 1-3) gives 127 mercati rionali; indicator 36 (MUFPP_003 p.28) not given. The model abstained on the whole question instead of answering the part it had.
+Q034,parzialmente giusta,generation,1,MUFPP_003 p.24 (rank 1) names the FIES scale; the model gave only the indicator number.
+Q035,sbagliata,retrieval,none,"The list of six categories (MUFPP_003 p.5, BA_004 p.4) is not among the 6 passages; MUFPP_002 p.2-5 do not list them. The model mixed an English sentence and two action headings."
+Q036,parzialmente giusta,generation,1-6,Dates right. RM_001 p.4 (rank 1) gives the occasion as World Food Day; Expo 2015 is on MUFPP_002 p.2 (not given). The model wrote no occasion.
