@@ -219,3 +219,25 @@ def test_verdict_menu_survives_excel(tmp_path):
                                       {}, 200)
     dv = load_workbook(path)[overture.SHEET_PLACES].data_validations.dataValidation[0]
     assert dv.formula1.strip('"').split(",") == overture.VERDICTS
+
+
+def test_refresh_pin_links_keeps_answers(tmp_path):
+    from openpyxl import load_workbook
+    sample = pd.DataFrame({"audit_id": ["A01"], "zone_id": ["1"], "sample": ["random"],
+                           "stratum": ["s"], "lat": [38.1], "lon": [13.3]})
+    hits = pd.DataFrame({"audit_id": ["A01"], "ovt_id": ["x"], "category": ["bakery"],
+                         "name": ["P"], "primary": ["bakery"], "confidence": [0.5],
+                         "band": ["0.5-0.7"], "dist_m": [10], "lat": [38.1], "lon": [13.3]})
+    path = overture.write_check_sheet(tmp_path / "c.xlsx", sample, hits, pd.Series(dtype=int),
+                                      {}, 200)
+    wb = load_workbook(path)
+    wb[overture.SHEET_PLACES].cell(2, 10).hyperlink = "https://old"
+    wb[overture.SHEET_PLACES].cell(2, 11, overture.V_OK)
+    wb.save(path)
+    pl = gpd.GeoDataFrame({"ovt_id": ["x"]}, geometry=[Point(13.30001, 38.10002)],
+                          crs="EPSG:4326")
+    assert overture.refresh_pin_links(path, pl) == 1
+    ws = load_workbook(path)[overture.SHEET_PLACES]
+    assert ws.cell(2, 10).hyperlink.target == overture.pin_url(38.10002, 13.30001)
+    assert ws.cell(2, 11).value == overture.V_OK
+    assert ws.cell(1, 10).value == overture.COL_PIN

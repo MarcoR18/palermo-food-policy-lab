@@ -454,8 +454,11 @@ def check_instructions(radius: float) -> list[str]:
         "1. Apri la mappa con 'python scripts/osm_audit_map.py --dir data/processed/"
         "overture_compare' e clicca la sezione. Pallini pieni = negozi OSM; cerchi vuoti "
         "tratteggiati = negozi che Overture ha e OSM no.",
-        "2. Per ogni riga del foglio Overture_da_controllare clicca 'cerca': Google Maps cerca "
-        "quel nome in quel punto.",
+        "2. Per ogni riga del foglio Overture_da_controllare clicca 'pin': Google Maps mette "
+        "un segnaposto nel punto esatto. Guarda cosa c'è lì (anche con Street View). 'cerca' "
+        "cerca invece il nome nella zona.",
+        "   Se nel punto esatto (entro ~30 m / stesso civico) c'è un negozio alimentare aperto "
+        "con un altro nome, conta come esistente: scrivi 'nome diverso' nelle note.",
         "3. Scegli dal menu nella colonna gialla:",
         f"   - '{V_OK}': esiste, è aperto e la categoria è giusta;",
         f"   - '{V_OTHER_FOOD}': esiste ed è aperto, vende alimentari ma è di un altro tipo "
@@ -475,6 +478,38 @@ def check_instructions(radius: float) -> list[str]:
     ]
 
 
+COL_PIN = "punto esatto (pin)"
+
+
+def pin_url(lat: float, lon: float) -> str:
+    """Google Maps with a pin on the exact coordinates (unlike a name search, which may
+    move the map to other results)."""
+    return f"https://www.google.com/maps/search/?api=1&query={lat}%2C{lon}"
+
+
+def refresh_pin_links(path: str | Path, places: gpd.GeoDataFrame) -> int:
+    """Put the exact-point link in column J of an existing check sheet, keeping every
+    answer. ``places`` needs ``ovt_id`` and point geometry. Returns rows updated."""
+    from openpyxl import load_workbook
+    from openpyxl.styles import Font
+
+    ll = places.to_crs("EPSG:4326")
+    where = {str(i): (round(g.y, 6), round(g.x, 6)) for i, g in zip(ll["ovt_id"], ll.geometry)}
+    wb = load_workbook(path)
+    ws = wb[SHEET_PLACES]
+    ws.cell(1, 10, COL_PIN)
+    n = 0
+    for r in range(2, ws.max_row + 1):
+        key = str(ws.cell(r, 2).value)
+        if key in where:
+            ws.cell(r, 10, "pin")
+            ws.cell(r, 10).hyperlink = pin_url(*where[key])
+            ws.cell(r, 10).font = Font(color="0563C1", underline="single")
+            n += 1
+    wb.save(path)
+    return n
+
+
 def write_check_sheet(path: str | Path, sample: pd.DataFrame, places_hits: pd.DataFrame,
                       osm_counts: pd.Series, labels: dict[str, str], radius: float) -> Path:
     from openpyxl import Workbook
@@ -482,7 +517,7 @@ def write_check_sheet(path: str | Path, sample: pd.DataFrame, places_hits: pd.Da
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
-    from pfpl.osm_audit import gmaps_url, mapillary_url
+    from pfpl.osm_audit import gmaps_url
 
     yellow, grey = PatternFill("solid", fgColor="FFF2CC"), PatternFill("solid", fgColor="E7E6E6")
     bold, link = Font(bold=True), Font(color="0563C1", underline="single")
@@ -512,7 +547,7 @@ def write_check_sheet(path: str | Path, sample: pd.DataFrame, places_hits: pd.Da
 
     ws = wb.create_sheet(SHEET_PLACES)
     head = ["audit_id", "ovt_id", "categoria", "nome su Overture", "tipo Overture", "confidence",
-            "fascia", "distanza dal centro (m)", "cerca su Google Maps", "Mapillary",
+            "fascia", "distanza dal centro (m)", "cerca su Google Maps", COL_PIN,
             COL_VERDICT, COL_NOTES]
     ws.append(head)
     for _, h in places_hits.iterrows():
@@ -524,7 +559,8 @@ def write_check_sheet(path: str | Path, sample: pd.DataFrame, places_hits: pd.Da
         r = ws.max_row
         ws.cell(r, 9).hyperlink = (gmaps_url(h["lat"], h["lon"], nm, 19) if nm
                                    else gmaps_url(h["lat"], h["lon"], None, 20))
-        ws.cell(r, 10).hyperlink = mapillary_url(h["lat"], h["lon"], 18)
+        ws.cell(r, 10, "pin")
+        ws.cell(r, 10).hyperlink = pin_url(h["lat"], h["lon"])
         ws.cell(r, 9).font = ws.cell(r, 10).font = link
     n = style(ws, head, 11, [9, 14, 24, 30, 24, 11, 9, 11, 12, 11, 36, 36])
     if n > 1:
