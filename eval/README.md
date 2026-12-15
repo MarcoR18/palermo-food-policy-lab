@@ -213,7 +213,7 @@ Automatic metrics after the re-check (36 answerable, 8 unanswerable):
 | right page cited | 24/36 | 26/36 |
 | citation precision | 0.65 | 0.63 |
 | all numbers right | 5/19 | 6/20 |
-| false abstentions | 3/36 | 4/36 |
+| false abstentions | 3/36 | 3/36 (4/36 before PR 26) |
 | unanswerable refused | 8/8 | 8/8 |
 
 Human grading by the author, same rubric as for v1
@@ -222,13 +222,15 @@ Human grading by the author, same rubric as for v1
 | answerable items (n = 36) | 7B v1 | 7B v3 + checks |
 |---|---|---|
 | correct | 14 | 13 |
-| partially correct | 13 | 13 |
-| wrong | 9 | 10 |
+| partially correct | 13 | 14 |
+| wrong | 9 | 9 |
 
-Item by item, 9 answers got better and 9 got worse, so overall there is no measurable gain.
+Grades after the second checks fix (PR 26, re-checked the same day): Q009 partially correct, Q019
+still wrong (now an off-topic answer instead of a refusal). Item by item, 9 answers got better
+and 9 got worse, so overall there is no measurable gain.
 Better: Q003, Q005, Q017, Q024, Q025, Q026 (to correct), Q018, Q031, Q034 (to partial). Worse:
-Q001, Q009, Q015 (to wrong), Q010, Q013, Q014, Q023, Q027, Q029. Of the 5 wrong refusals or
-emptied answers:
+Q001, Q015 (to wrong), Q009, Q010, Q013, Q014, Q023, Q027, Q029. Of the 5 wrong refusals or
+emptied answers in the first re-check:
 
 * Q009: bug in the checks. The sentence splitter broke the line at the abbreviation "mecc."
   and dropped the first half. The original line would have been partially correct.
@@ -245,20 +247,20 @@ dates in Q036). The comparison with v1 is indicative: v1 was graded against gold
 
 ### Where the 23 non-correct 7B v3 answers go wrong
 
-Each answer graded partially correct or wrong was traced back to the passages the model saw
+Each of the 23 answers graded partially correct or wrong (before the PR 26 re-check; Q009 now
+counts under generation) was traced back to the passages the model saw
 (the first 6 of the ranked list) and to the gold pages (±1 page, as in the metrics). Details per
 item are in `results/qwen2.5-7b_v3_error_diagnosis.csv`.
 
 | stage | items | what happened |
 |---|---|---|
-| answer generation | 12 | the deciding passage was given to the model, which ignored it, misread it or answered only part (Q001, Q010, Q011, Q013, Q014, Q015, Q016, Q018, Q023, Q033, Q034, Q036) |
+| answer generation | 13 | the deciding passage was given to the model, which ignored it, misread it or answered only part (Q001, Q009, Q010, Q011, Q013, Q014, Q015, Q016, Q018, Q023, Q033, Q034, Q036) |
 | retrieval | 9 | the needed passage, or the one for one city or one part, was not among the 6 given (Q004, Q006, Q019, Q027, Q028, Q029, Q031, Q032, Q035) |
-| checks | 1 | Q009, line split at "mecc." (fixed in PR 26) |
 | gold set | 1 | Q030: the answer "35%" is a real figure on MI_004 p.63 (organic share of menu items), not the 51% of purchases in the gold set |
 
 What follows from it:
 
-* The largest group is the model, not the search: in 12 of 23 cases the right text was in front
+* The largest group is the model, not the search: in 13 of 23 cases the right text was in front
   of it. Typical patterns are generic lines instead of the named project (Q013 TOCC, Q014 Banco
   Alimentare), preferring one document over another given one (Q018, Q023), all-or-nothing
   refusals when only half the answer is available (Q033), and the Comune / Città Metropolitana
