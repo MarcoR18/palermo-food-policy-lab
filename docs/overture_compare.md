@@ -20,15 +20,26 @@ manual count (no download, many hours, no city-wide picture).
 
 ## Method (`scripts/compare_overture_osm.py`)
 
-1. **Classification**: the Overture taxonomy (`taxonomy.primary`, then the hierarchy and
-   `basic_category`; the old `categories` field for releases before September 2026) is mapped
-   to the OSM food categories with ordered regular expressions in `config/overture.yaml`.
-   Restaurants, bars, cafés, wholesale and similar are excluded first. Places whose
-   `operating_status` says closed are dropped. `category_inventory.csv` lists every Overture
-   category found in Palermo with its mapping; rows flagged `check` are food-like labels that
-   no rule caught and must be reviewed after each new release.
+1. **Classification**: the Overture taxonomy (`taxonomy.primary`, then the last hierarchy
+   level and `basic_category`; the old `categories` field for releases before September 2026)
+   is mapped to the OSM food categories with token rules in `config/overture.yaml` (a token
+   must be a whole part of the label: `deli` does not match `altering_and_remodeling`).
+   Restaurants, bars, cafés, wholesale, hunting/fishing and similar are excluded first.
+   Places whose `operating_status` says closed are dropped. `category_inventory.csv` lists
+   every Overture category found in Palermo with its mapping; rows flagged `check` are
+   food-like labels that no rule caught.
+   * **Supermarkets**: Overture has no supermarket category (Palermo, 2026-12 release: no
+     `supermarket` label, 618 `grocery_store`). A grocery-type place whose name or brand is a
+     supermarket chain (Conad, Lidl, Eurospin, Despar, MD, Decò, Ard, Paghi Poco, ... or
+     "supermercato") becomes `full_service_grocery`; `discount_store` is kept only for chains.
+     Alternatives considered: one merged "grocery" group, or no change (author's choice,
+     2026-12-15).
+   * **Out of scope**, as on the OSM side: sweets, olive oil, spices, pasta shops,
+     specialty/gourmet stores, wine/beer (author's choice, 2026-12-15).
 2. **Matching**: an Overture place matches an OSM outlet of the **same category within 50 m**
-   (greedy, closest pairs first, one-to-one). Results are also reported at 25 and 100 m.
+   (greedy, closest pairs first, one-to-one); supermarkets and small groceries may match each
+   other, since the chain list cannot catch every supermarket. Results are also reported at
+   25 and 100 m.
 3. **Counts**: matched, OSM-only and Overture-only outlets for the city and per census section;
    number of low-access sections with an Overture-only fresh-food place inside.
 4. **Manual check** (`overture_check_sheet.xlsx`): 20 of the 38 sections of the OSM audit
@@ -51,6 +62,9 @@ manual count (no download, many hours, no city-wide picture).
   completeness is lower. The optional per-section count of such shops shows how large this is.
 * **OSM precision assumed 1** in the completeness formula: closed shops still in OSM are not
   subtracted (the original audit sheet can measure it).
+* **Chain list**: a supermarket with an unknown or missing name stays a small grocery, and an
+  "alimentari" franchised under a chain brand becomes a supermarket; it affects which
+  Overture places count as healthy/fresh in the sensitivity analysis.
 * **Category mapping** depends on Overture's taxonomy, which changes between releases: review
   `category_inventory.csv` each time; mixed shops may be in another category and then fail
   to match (the "other food category" verdict measures this).

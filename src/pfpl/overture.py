@@ -48,8 +48,12 @@ VERDICTS = [V_OK, V_OTHER_FOOD, V_NOT_FOOD, V_GONE, V_UNSURE]
 @dataclass
 class OvertureConfig:
     buffer_deg: float = 0.005
-    exclude: str = ""
-    rules: list[tuple[str, str]] = field(default_factory=list)
+    exclude_tokens: list[str] = field(default_factory=list)
+    rules: list[tuple[str, list[str]]] = field(default_factory=list)
+    chain_applies_to: list[str] = field(default_factory=list)
+    chain_only_primary: list[str] = field(default_factory=list)
+    chain_names: list[str] = field(default_factory=list)
+    match_groups: list[list[str]] = field(default_factory=list)
     match_radius_m: float = 50.0
     radii_m: list[float] = field(default_factory=lambda: [25, 50, 100])
     same_category: bool = True
@@ -67,8 +71,12 @@ class OvertureConfig:
         cl, co, ch = c["classify"], c["compare"], c["check"]
         return cls(
             buffer_deg=float(c["download"]["buffer_deg"]),
-            exclude=cl["exclude"],
-            rules=[(r["category"], r["pattern"]) for r in cl["rules"]],
+            exclude_tokens=list(cl.get("exclude_tokens", [])),
+            rules=[(r["category"], list(r["tokens"])) for r in cl["rules"]],
+            chain_applies_to=list(cl.get("chains", {}).get("applies_to", [])),
+            chain_only_primary=list(cl.get("chains", {}).get("chain_only_primary", [])),
+            chain_names=[str(n) for n in cl.get("chains", {}).get("names", [])],
+            match_groups=[list(g) for g in co.get("match_groups", [])],
             match_radius_m=float(co["match_radius_m"]),
             radii_m=[float(r) for r in co["radii_m"]],
             same_category=bool(co["same_category"]),
@@ -149,19 +157,46 @@ def load_places(path: str | Path) -> gpd.GeoDataFrame:
     return flatten(raw)
 
 
+def _token_re(tokens: list[str]) -> re.Pattern | None:
+    """A token matches a whole part of an underscore label (plural s/es allowed)."""
+    if not tokens:
+        return None
+    alt = "|".join(re.escape(t.lower()) for t in sorted(tokens, key=len, reverse=True))
+    return re.compile(rf"(?<![a-z])(?:{alt})(?:e?s)?(?![a-z])")
+
+
+def _chain_re(names: list[str]) -> re.Pattern | None:
+    if not names:
+        return None
+    alt = "|".join(re.escape(n.lower()) for n in sorted(names, key=len, reverse=True))
+    return re.compile(rf"(?<![\w])(?:{alt})(?![\w])")
+
+
+def is_chain(name: Any, brand: Any, cfg: OvertureConfig) -> bool:
+    rx = _chain_re(cfg.chain_names)
+    text = " ".join(str(x) for x in (name, brand) if isinstance(x, str)).lower()
+    return bool(rx and text and rx.search(text))
+
+
 def classify_one(primary: str, hierarchy: str, basic: str, alternates: str,
-                 cfg: OvertureConfig) -> str | None:
-    """Food category for one place, or None. ``primary`` decides; the hierarchy and
-    basic_category are used only when ``primary`` matches no rule."""
-    excl = re.compile(cfg.exclude) if cfg.exclude else None
+                 cfg: OvertureConfig, name: Any = None, brand: Any = None) -> str | None:
+    """Food category for one place, or None. ``primary`` decides; the last hierarchy level
+    and basic_category are used only when ``primary`` matches no rule. Grocery-type places
+    whose name/brand is a supermarket chain become ``full_service_grocery``."""
+    excl = _token_re(cfg.exclude_tokens)
     p = (primary or "").lower()
+    chain = is_chain(name, brand, cfg)
+    if p in [c.lower() for c in cfg.chain_only_primary]:
+        return "full_service_grocery" if chain else None
     if excl and p and excl.search(p):
         return None
     for text in (p, (hierarchy or "").lower().split(" > ")[-1], (basic or "").lower()):
         if not text or (excl and excl.search(text)):
             continue
-        for cat, pat in cfg.rules:
-            if re.search(pat, text):
+        for cat, tokens in cfg.rules:
+            if _token_re(tokens).search(text):
+                if chain and cat in cfg.chain_applies_to:
+                    return "full_service_grocery"
                 return cat
     return None
 
@@ -169,23 +204,33 @@ def classify_one(primary: str, hierarchy: str, basic: str, alternates: str,
 def classify_places(places: gpd.GeoDataFrame, cfg: OvertureConfig,
                     healthy: list[str]) -> gpd.GeoDataFrame:
     p = places.copy()
-    p["category"] = [classify_one(a, b, c, d, cfg) for a, b, c, d in
-                     zip(p["primary"], p["hierarchy"], p["basic_category"], p["alternates"])]
+    p["category"] = [classify_one(a, b, c, d, cfg, n, br) for a, b, c, d, n, br in
+                     zip(p["primary"], p["hierarchy"], p["basic_category"], p["alternates"],
+                         p["name"], p["brand"])]
     p["healthy_fresh"] = p["category"].isin(healthy)
     p["closed"] = p["operating_status"].str.lower().isin([s.lower() for s in cfg.drop_status])
     return p
 
 
-def category_inventory(places: gpd.GeoDataFrame) -> pd.DataFrame:
+FOOD_TOKENS = ["food", "grocery", "grocer", "market", "bakery", "butcher", "meat", "fish",
+               "fishmonger", "seafood", "fruit", "vegetable", "produce", "cheese", "dairy",
+               "deli", "delicatessen", "pastry", "patisserie", "bread", "organic", "frozen",
+               "supermarket", "convenience", "alimentari", "minimarket"]
+
+
+def category_inventory(places: gpd.GeoDataFrame, cfg: OvertureConfig | None = None
+                       ) -> pd.DataFrame:
     """Counts by Overture primary category with the assigned food category (for review).
 
-    Rows with no food category but food-like words are flagged ``check`` so that a
-    missed mapping is easy to spot."""
-    food_words = re.compile(r"food|grocer|market|shop|store|bak|meat|fish|fruit|veg|cheese|"
-                            r"dairy|deli|butcher|pastr|bread|organic|frozen|alimentar")
+    ``check`` flags unmapped labels containing a food word and not excluded on purpose,
+    i.e. likely missed mappings."""
+    food = _token_re(FOOD_TOKENS)
+    excl = _token_re(cfg.exclude_tokens) if cfg else None
     g = (places.groupby(["primary", "category"], dropna=False).size()
          .rename("n").reset_index().sort_values("n", ascending=False))
-    g["check"] = g["category"].isna() & g["primary"].str.contains(food_words, na=False)
+    prim = g["primary"].fillna("").str.lower()
+    g["check"] = (g["category"].isna() & prim.map(lambda x: bool(food.search(x)))
+                  & ~prim.map(lambda x: bool(excl and excl.search(x))))
     return g
 
 
@@ -193,10 +238,13 @@ def category_inventory(places: gpd.GeoDataFrame) -> pd.DataFrame:
 # 2. Matching
 # --------------------------------------------------------------------------- #
 def match(osm: gpd.GeoDataFrame, ovt: gpd.GeoDataFrame, radius: float,
-          same_category: bool = True) -> tuple[pd.Series, pd.Series]:
-    """Greedy one-to-one matching, closest pairs first.
+          same_category: bool = True, groups: list[list[str]] | None = None
+          ) -> tuple[pd.Series, pd.Series]:
+    """Greedy one-to-one matching, closest pairs first. With ``same_category`` a pair
+    needs the same category, or two categories of the same group in ``groups``.
 
     Returns (OSM index matched to each Overture row or NaN, distance in m)."""
+    key = {c: i for i, g in enumerate(groups or []) for c in g}
     o = osm.to_crs(METRIC)
     v = ovt.to_crs(METRIC)
     mo = pd.Series(np.nan, index=ovt.index, dtype=object)
@@ -208,7 +256,8 @@ def match(osm: gpd.GeoDataFrame, ovt: gpd.GeoDataFrame, radius: float,
     pairs = []
     for i, cand in enumerate(tree.query_ball_point(vx, radius)):
         for j in cand:
-            if same_category and v["category"].iloc[i] != o["category"].iloc[j]:
+            ci, cj = v["category"].iloc[i], o["category"].iloc[j]
+            if same_category and key.get(ci, ci) != key.get(cj, cj):
                 continue
             d = math.hypot(vx[i, 0] - o.geometry.x.iloc[j], vx[i, 1] - o.geometry.y.iloc[j])
             pairs.append((d, i, j))
@@ -248,7 +297,7 @@ def city_overlap(osm: gpd.GeoDataFrame, ovt: gpd.GeoDataFrame, cfg: OvertureConf
     out: dict[str, Any] = {"osm_total": int(len(osm)), "overture_food_total": int(len(ovt)),
                            "by_radius": {}}
     for r in cfg.radii_m:
-        m, _ = match(osm, ovt, r, cfg.same_category)
+        m, _ = match(osm, ovt, r, cfg.same_category, cfg.match_groups)
         matched = m.notna()
         res: dict[str, Any] = {"matched": int(matched.sum()),
                                "osm_only": int(len(osm) - matched.sum()),

@@ -7,25 +7,57 @@ download:
   buffer_deg: 0.005           # bbox around the municipal boundary, then clipped to it
 
 # Overture place -> OSM food category (config/osm_food_tags.yaml).
-# Matched with regular expressions on taxonomy.primary, then on the taxonomy hierarchy and
-# basic_category (Overture removed the old `categories` field in September 2026).
-# Rules are tried in order; `exclude` wins over everything. CHECK category_inventory.csv
-# after the first download and adjust: the Overture taxonomy changes between releases.
+# Matched on taxonomy.primary, then on the last level of the hierarchy and basic_category
+# (Overture removed the old `categories` field in September 2026). A token matches a whole
+# part of the label: "deli" matches "delicatessen"? no; "deli" matches "deli" and
+# "italian_deli", never "altering_and_remodeling" (checked on the 2026-12 Palermo data).
+# Exclusions win. Rules are tried in order (fresh_protein before market: seafood_market). Review category_inventory.csv after each
+# download: the taxonomy changes between releases.
+# Out of scope on purpose (author's decision 2026-12-15, same as the OSM side): sweets, olive
+# oil, spices, pasta shops, specialty/gourmet stores, wine/beer, wholesale.
 classify:
-  exclude: "restaurant|cafe|coffee|(^|_)bar($|_)|pub|pizz|ice_cream|gelat|catering|food_truck|fast_food|wholesale|liquor|wine|beer|tobacco|pet_|kitchen|equipment|delivery|vending|bistro|trattoria|osteria|snack|chips"
+  exclude_tokens: [restaurant, cafe, coffee, coffee_shop, bar, pub, pizza, pizzeria,
+                   ice_cream, gelato, yogurt, catering, caterer, food_truck, fast_food,
+                   wholesale, wholesaler, wholesale_grocer, warehouse, warehouse_club_store,
+                   liquor, wine, beer, tobacco, delivery, delivery_service, vending, bistro,
+                   trattoria, osteria, snack, chips, hunting, fishing, charter, contractor,
+                   farm, distributor, supplier, exporter, consultant, b2b, flea_market,
+                   specialty_foods_store, candy, olive_oil, spice, pasta, confectionery,
+                   food_court, food_service, soul_food]
   rules:
-    - {category: market,               pattern: "^(farmers|public|street|food|covered|indoor|fresh)_market$|^market$|marketplace"}
-    - {category: full_service_grocery, pattern: "supermarket|hypermarket|discount_(store|supermarket|grocery)"}
-    - {category: fresh_produce,        pattern: "fruit|vegetable|produce|greengrocer|farm_stand|farm_shop"}
-    - {category: fresh_protein,        pattern: "butcher|meat|seafood|fish|cheese|dairy|poultry"}
-    - {category: bakery,               pattern: "bak|pastry|patisser|bread|cake_shop"}
-    - {category: specialty,            pattern: "health_food|organic|frozen|specialty_food|gourmet"}
-    - {category: small_grocery,        pattern: "grocery|convenience|deli|food_store|minimarket|mini_market|general_store|food_shop"}
-
+    - {category: full_service_grocery, tokens: [supermarket, hypermarket, superstore]}
+    - {category: fresh_produce,        tokens: [produce_store, greengrocer, fruit, vegetable,
+                                                farm_stand, farm_shop]}
+    - {category: fresh_protein,        tokens: [butcher, butcher_shop, meat_shop, fishmonger,
+                                                seafood_market, fish_market, cheese_shop,
+                                                dairy_store, poultry_shop]}
+    - {category: market,               tokens: [farmers_market, public_market, food_market,
+                                                covered_market, street_market, market]}
+    - {category: bakery,               tokens: [bakery, cupcake_shop, patisserie,
+                                                patisserie_cake_shop, pastry_shop, bread,
+                                                cake_shop]}
+    - {category: specialty,            tokens: [health_food_store, organic_grocery_store,
+                                                frozen_foods_store, frozen_food]}
+    - {category: small_grocery,        tokens: [grocery, grocery_store, convenience_store,
+                                                delicatessen, deli, food_and_beverage_store,
+                                                minimarket, general_store]}
+  # Overture has no supermarket category: a grocery-type place whose name or brand is a
+  # supermarket chain (or says "supermercato") becomes full_service_grocery (author's
+  # decision 2026-12-15). Places in `chain_only` are kept only if they are a chain.
+  chains:
+    applies_to: [small_grocery, full_service_grocery]
+    chain_only_primary: [discount_store]
+    names: [conad, lidl, eurospin, despar, eurospar, interspar, spar, carrefour, coop,
+            ipercoop, md, penny, aldi, deco, decò, sisa, crai, todis, ard, paghi poco, famila,
+            simply, sigma, tuodi, tuodì, iperstore, qui discount, il centesimo, gamma, pam,
+            prix, dpiu, dpiù, in's, ins mercato, a&o, supermercato, supermercati,
+            supermarket, ipermercato, discount alimentare]
 compare:
   match_radius_m: 50          # chosen default; results also reported for the radii below
   radii_m: [25, 50, 100]
-  same_category: true         # a match needs the same food category
+  same_category: true         # a match needs the same food category (or the same group)
+  match_groups:               # categories that can match each other
+    - [full_service_grocery, small_grocery]
   confidence_bands: [0.0, 0.3, 0.5, 0.7, 1.0]
   drop_operating_status: ["permanently_closed", "closed"]
 

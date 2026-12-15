@@ -31,6 +31,14 @@ def food(cfg):
 
 @pytest.mark.parametrize("primary,expected", [
     ("supermarket", "full_service_grocery"), ("grocery_store", "small_grocery"),
+    ("superstore", "full_service_grocery"), ("produce_store", "fresh_produce"),
+    ("fishmonger", "fresh_protein"), ("public_market", "market"),
+    ("food_and_beverage_store", "small_grocery"), ("korean_grocery_store", "small_grocery"),
+    ("altering_and_remodeling_contractor", None), ("hunting_and_fishing_store", None),
+    ("fishing_charter", None), ("poultry_farm", None), ("frozen_yogurt_shop", None),
+    ("wholesale_grocer", None), ("warehouse_club_store", None), ("discount_store", None),
+    ("specialty_foods_store", None), ("candy_store", None), ("flea_market", None),
+    ("food_court", None),
     ("convenience_store", "small_grocery"), ("fruits_and_vegetables_store", "fresh_produce"),
     ("butcher_shop", "fresh_protein"), ("seafood_market", "fresh_protein"),
     ("bakery", "bakery"), ("pastry_shop", "bakery"), ("farmers_market", "market"),
@@ -40,6 +48,36 @@ def food(cfg):
     ("clothing_store", None), ("", None)])
 def test_classify(cfg, primary, expected):
     assert overture.classify_one(primary, "", "", "", cfg) == expected
+
+
+@pytest.mark.parametrize("primary,name,expected", [
+    ("grocery_store", "Conad City", "full_service_grocery"),
+    ("convenience_store", "Ard Discount", "full_service_grocery"),
+    ("discount_store", "MD", "full_service_grocery"),
+    ("discount_store", "Tiger", None),
+    ("grocery_store", "Supermercato Da Pino", "full_service_grocery"),
+    ("grocery_store", "Alimentari Mdina", "small_grocery"),      # "md" only as a word
+    ("bakery", "Panificio Conad", "bakery"),                     # chains only for groceries
+])
+def test_chains(cfg, primary, name, expected):
+    assert overture.classify_one(primary, "", "", "", cfg, name) == expected
+
+
+def test_match_groups(food):
+    osm = synthetic.outlets()   # "supermarket A" is full_service_grocery
+    g = food.assign(category="small_grocery")
+    assert overture.match(osm, g, 50)[0].notna().sum() == 0
+    m, _ = overture.match(osm, g, 50, groups=[["full_service_grocery", "small_grocery"]])
+    assert m.notna().sum() == 1
+
+
+def test_inventory_flags_only_food_like(cfg):
+    pl = pd.DataFrame({"primary": ["clothing_store", "food_court", "pasta_store", "fish_shop_x",
+                                   "bakery"], "category": [None, None, None, None, "bakery"]})
+    inv = overture.category_inventory(pl, cfg).set_index("primary")
+    assert inv["check"].to_dict() == {"clothing_store": False, "food_court": False,
+                                      "pasta_store": False, "fish_shop_x": True,
+                                      "bakery": False}
 
 
 def test_classify_falls_back_to_hierarchy(cfg):

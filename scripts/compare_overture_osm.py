@@ -87,10 +87,11 @@ def main() -> int:
     sec["zone_id"] = sec["zone_id"].astype(str)
 
     places = overture.classify_places(raw, cfg, healthy)
-    inv = overture.category_inventory(places)
+    inv = overture.category_inventory(places, cfg)
     inv.to_csv(out / "category_inventory.csv", index=False)
     food = overture.food_places(places)
-    m, d = overture.match(osm, food, cfg.match_radius_m, cfg.same_category)
+    m, d = overture.match(osm, food, cfg.match_radius_m, cfg.same_category,
+                         cfg.match_groups)
     food["matched"], food["match_dist_m"] = m.notna(), d
     food["matched_osm_index"] = m
     food["band"] = overture.assign_band(food["confidence"], cfg.bands)
@@ -110,7 +111,7 @@ def main() -> int:
     keep = ["zone_id", "pop_total", "dist_healthy_fresh_m", "low_access", "food_desert"]
     sc = pd.DataFrame(sec[[c for c in keep if c in sec]]).merge(sc, on="zone_id", how="left")
     sc.to_csv(out / "sections_compare.csv", index=False)
-    la = sc["low_access"].fillna(False).astype(bool)
+    la = sc["low_access"].fillna(0).astype(bool)
     hit = la & (sc["overture_only_fresh"] > 0)
     summary["low_access_sections"] = int(la.sum())
     summary["low_access_sections_with_overture_only_fresh"] = int(hit.sum())
