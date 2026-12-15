@@ -37,12 +37,14 @@ from scipy.spatial import cKDTree
 METRIC = "EPSG:32633"
 
 # verdicts typed in the check sheet
-V_OK = "sì, negozio alimentare di questa categoria"
-V_OTHER_FOOD = "sì, ma altra categoria alimentare"
+# no commas: Excel splits list-validation items on commas
+V_OK = "sì - alimentare di questa categoria"
+V_OTHER_FOOD = "sì - alimentare di altra categoria"
 V_NOT_FOOD = "esiste ma non vende alimentari"
-V_GONE = "chiuso / non esiste"
+V_GONE = "chiuso o non esiste"
 V_UNSURE = "incerto"
 VERDICTS = [V_OK, V_OTHER_FOOD, V_NOT_FOOD, V_GONE, V_UNSURE]
+assert not any("," in v for v in VERDICTS)
 
 
 @dataclass

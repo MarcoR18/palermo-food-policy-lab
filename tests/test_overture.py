@@ -206,3 +206,16 @@ def test_low_access_with_no_extra_equals_baseline():
                                        {"none": np.array([False]), "one": np.array([True])})
     assert r.loc[0, "share_pop_low_access"] == pytest.approx(base)
     assert r.loc[1, "share_pop_low_access"] < base
+
+
+def test_verdict_menu_survives_excel(tmp_path):
+    from openpyxl import load_workbook
+    sample = pd.DataFrame({"audit_id": ["A01"], "zone_id": ["1"], "sample": ["random"],
+                           "stratum": ["s"], "lat": [38.1], "lon": [13.3]})
+    hits = pd.DataFrame({"audit_id": ["A01"], "ovt_id": ["x"], "category": ["bakery"],
+                         "name": ["P"], "primary": ["bakery"], "confidence": [0.5],
+                         "band": ["0.5-0.7"], "dist_m": [10], "lat": [38.1], "lon": [13.3]})
+    path = overture.write_check_sheet(tmp_path / "c.xlsx", sample, hits, pd.Series(dtype=int),
+                                      {}, 200)
+    dv = load_workbook(path)[overture.SHEET_PLACES].data_validations.dataValidation[0]
+    assert dv.formula1.strip('"').split(",") == overture.VERDICTS
