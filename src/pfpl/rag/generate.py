@@ -69,6 +69,7 @@ class Answer:
 
 NO_BREAK = re.compile(
     r"(?:^|[\s('’])(?:nn?|artt?|co|lett|pagg?|pp?|ss|prot|reg|dott|avv|ing|sig|cfr|d\.?\s?lgs|"
+    r"mecc|delib|deliberaz|all|sez|cap|tab|fig|vol|rif|prov|num|"
     r"[A-Z]|\d{1,2})\.$",
     re.IGNORECASE,
 )
@@ -230,7 +231,23 @@ def normalise_citations(text: str) -> str:
         return "[" + ", ".join(re.findall(r"\d{1,2}", m.group(1))) + "]"
 
     text = _WORD_CITE.sub(nums, text)
-    return _PAREN_CITE.sub(nums, text)
+    text = _PAREN_CITE.sub(nums, text)
+    return _bare_trailing_cites(text)
+
+
+_BARE_END = re.compile(r"(?<=[^\d\s,.])[ \t]+(\d{1,2})[ \t]*$")
+
+
+def _bare_trailing_cites(text: str) -> str:
+    """'... food security) 3' -> '... food security) [3]', only when the answer has at least
+    two lines, no bracketed citation at all, and every line ends with a bare 1-2 digit
+    number: then the numbers are a citation style, not quantities."""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) < 2 or re.search(r"\[\d", text):
+        return text
+    if not all(_BARE_END.search(ln) for ln in lines):
+        return text
+    return "\n".join(_BARE_END.sub(r" [\1]", ln) for ln in text.splitlines())
 
 
 def split_claims(text: str) -> list[str]:
