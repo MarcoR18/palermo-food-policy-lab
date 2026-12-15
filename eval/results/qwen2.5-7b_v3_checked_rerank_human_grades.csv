@@ -1,45 +1,45 @@
 qid,grade,note,abstain_or_drop_cause,model,prompt,checks,reranker
-Q001,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_wrong_citation,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q002,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q003,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q004,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q005,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q006,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q007,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q008,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q009,sbagliata,colpa del controllo: frase spezzata a mecc.,checks_bug,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q010,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q011,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q012,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q013,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q014,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q015,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_no_citation,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q016,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q017,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q018,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q019,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),citation_format,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q020,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q021,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q022,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q023,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q024,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q025,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q026,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q027,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q028,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q029,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q030,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q031,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q032,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q033,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_abstained,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q034,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q035,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q036,parzialmente giusta,"manca l'occasione; solo date ripetute, poco leggibile",,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q037,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q038,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q039,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q040,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q041,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q042,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q043,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
-Q044,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 23),mmarco-mMiniLMv2-L12
+Q001,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_wrong_citation,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q002,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q003,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q004,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q005,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q006,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q007,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q008,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q009,parzialmente giusta,"after PR 26 re-check: act number given, date (7 March 2016) missing",,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q010,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q011,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q012,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q013,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q014,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q015,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_no_citation,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q016,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q017,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q018,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q019,sbagliata,"after PR 26 re-check: answers with two BA_004 p.15 commitments (information, food waste), off topic; mensa via Zuccaro / Emporio not given",,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q020,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q021,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q022,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q023,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q024,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q025,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q026,giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q027,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q028,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q029,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q030,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q031,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q032,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q033,sbagliata,rifiuto sbagliato (regola: rifiuto su domanda con risposta = sbagliata),model_abstained,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q034,parzialmente giusta,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q035,sbagliata,,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q036,parzialmente giusta,"manca l'occasione; solo date ripetute, poco leggibile",,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q037,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q038,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q039,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q040,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q041,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q042,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q043,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
+Q044,giusta,rifiuto corretto,,qwen2.5:7b-instruct,v3,on (rechecked after PR 26),mmarco-mMiniLMv2-L12
