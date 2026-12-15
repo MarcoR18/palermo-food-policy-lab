@@ -755,3 +755,22 @@ def test_number_check_ignores_doc_ids_and_reads_month_names(index):
     raw = f"- Firmato il 15-10-2015 (MUFPP_001 p.1) [{k}]\n- Sei categorie, MUFPP_001 [{k}]"
     c = constrain_output(raw, hits, 3)
     assert not c["dropped"] and c["answer"].count("\n") == 1
+
+
+def test_split_claims_keeps_mecc_abbreviation():
+    from pfpl.rag.generate import split_claims
+
+    out = split_claims("- Torino lo ha introdotto con la Deliberazione C.C. mecc. 2015 04117, (1)")
+    assert out == ["Torino lo ha introdotto con la Deliberazione C.C. mecc. 2015 04117, [1]"]
+
+
+def test_bare_trailing_number_citations_only_when_every_line_has_one():
+    from pfpl.rag.generate import normalise_citations
+
+    two = "- favorire la sicurezza alimentare (food safety) 3\n- favorire il recupero del cibo 3"
+    assert normalise_citations(two) == (
+        "- favorire la sicurezza alimentare (food safety) [3]\n- favorire il recupero del cibo [3]"
+    )
+    assert normalise_citations("- Le organizzazioni sono 3") == "- Le organizzazioni sono 3"
+    mixed = "- Sono 3 enti\n- Altro fatto [2] e 4"
+    assert normalise_citations(mixed) == mixed
