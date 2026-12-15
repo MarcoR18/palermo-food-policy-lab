@@ -10,8 +10,8 @@ Open-data portfolio project with two strands:
    food policy documents of Milano, Torino, Bari and Roma, plus a matrix mapping each city
    to the Milan Urban Food Policy Pact (MUFPP) indicators.
 
-Only open data and public documents are used (OSM – ODbL, ISTAT – CC BY 4.0, public
-municipal acts). No Google Places API, no scraping, no proprietary data. Google Maps is used
+Only open data and public documents are used (OSM – ODbL, ISTAT – CC BY 4.0, Overture Maps
+Places – CDLA Permissive 2.0 / Apache 2.0, public municipal acts). No Google Places API, no scraping, no proprietary data. Google Maps is used
 only by the author, by hand, to check OSM completeness; only aggregate counts reach the repo
 (see [`docs/osm_audit.md`](docs/osm_audit.md)).
 
@@ -23,6 +23,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── osm_food_tags.yaml          # OSM tag -> food category mapping, study area, Overpass endpoints
 │   ├── access.yaml                 # walking-access parameters (speeds, thresholds, food-desert rule)
 │   ├── osm_audit.yaml              # completeness audit: sample size, seed, radius, categories
+│   ├── overture.yaml               # Overture category mapping, match radius, check sample
 │   ├── istat_variable_map.yaml     # raw ISTAT variable codes -> schema fields (2011 / 2021)
 │   ├── rag.yaml                    # RAG parameters (chunking, embedding model, LLM backend)
 │   └── mufpp_indicators.yaml       # the 44 MUFPP monitoring-framework indicators
@@ -36,6 +37,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── decisions.md                # short design-decision log
 │   ├── accessibility_method.md     # access method, QA metrics, limits
 │   ├── osm_audit.md                # OSM completeness audit: design, metrics, limits
+│   ├── overture_compare.md         # automatic OSM vs Overture comparison: method, limits
 │   ├── rag_method.md               # RAG + MUFPP matrix: method, metrics, limits
 │   └── data_sources.md             # sources, licences, known limits
 ├── eval/
@@ -54,6 +56,9 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
 │   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
 │   ├── osm_audit_results.py        # completeness (recall, CI) and low-access sensitivity
+│   ├── download_overture_places.py # Overture Maps Places for Palermo (pip install overturemaps)
+│   ├── compare_overture_osm.py     # OSM vs Overture: matches, gaps per section, check kit
+│   ├── overture_check_results.py   # reliability of Overture-only places, corrected completeness
 │   ├── download_policy_docs.py     # policy corpus from the manifest (hashes, pages, status)
 │   ├── build_rag_index.py          # extraction, page-level chunks, BM25 + embeddings
 │   ├── ask.py                      # question -> answer with [doc_id p.N] citations
@@ -123,6 +128,20 @@ python scripts/osm_audit_results.py --sensitivity
 
 Outputs in `data/processed/osm_audit/`; `audit_results.json` holds aggregate rates only.
 Both scripts accept `--demo`. Method and limits: [`docs/osm_audit.md`](docs/osm_audit.md).
+
+Faster variant, automatic comparison with [Overture Maps Places](https://docs.overturemaps.org/guides/places/)
+(needs Python 3.11+ for the `overturemaps` client):
+
+```bash
+pip install overturemaps
+python scripts/download_overture_places.py
+python scripts/compare_overture_osm.py          # matches, gaps per section, 20-section check kit
+python scripts/osm_audit_map.py --dir data/processed/overture_compare
+# check the Overture-only places in overture_check_sheet.xlsx, then:
+python scripts/overture_check_results.py --sensitivity
+```
+
+Method and limits: [`docs/overture_compare.md`](docs/overture_compare.md).
 
 ### Food-policy RAG and MUFPP matrix
 

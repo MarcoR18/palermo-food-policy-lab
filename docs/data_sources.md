@@ -3,6 +3,7 @@
 | source | content | licence | where |
 |---|---|---|---|
 | OpenStreetMap (Overpass API) | food retail POIs, municipal boundary | ODbL 1.0 – attribution "© OpenStreetMap contributors", share-alike on derived databases | `data/raw/osm/` |
+| Overture Maps Places (Overture Maps Foundation) | places of interest used to check OSM completeness | CDLA Permissive 2.0 / Apache 2.0 depending on the source; attribution to Overture Maps Foundation and its sources | `data/raw/overture/` (not redistributed; only aggregates published) |
 | ISTAT – Basi territoriali e variabili censuarie (2021, 2023) | census-section geometries and population variables | CC BY 4.0 | `data/raw/istat/` – https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/ |
 | Comune di Palermo open data | quartieri / circoscrizioni boundaries | check licence on the portal (typically CC BY) | `data/external/` |
 | Food policy documents (Milano, Torino, Bari, Roma) | municipal acts, guidelines, reports for the RAG corpus | public documents; URL, sha256 and retrieval date in `corpus_manifest.csv`; files not redistributed | `data/raw/docs/<city>/` |

@@ -28,3 +28,4 @@
 | 24 | MUFPP matrix = similarity screening + human review, agreement reported (kappa) | similarity ≠ policy adoption; only reviewed cells are findings |
 | 25 | MUFPP indicator titles copied verbatim from the official site; Italian search terms kept in a separate field | official wording stays traceable; search aids are clearly ours |
 | 26 | OSM completeness measured by a desk audit of 30 random sections (+8 food-desert), 200 m circles, counts only | gives a measured, not assumed, limit; Google Maps only as the author's manual check, nothing copied into the repo |
+| 27 | OSM completeness also checked automatically against Overture Maps Places (same category within 50 m; 25/100 m reported), manual check reduced to 20 sections and to Overture-only places | city-wide picture in minutes; manual effort goes where it measures something (reliability of the external source). Alternatives (Foursquare OS Places, both, manual only) presented to and chosen by the author |
