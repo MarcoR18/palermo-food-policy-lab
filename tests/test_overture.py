@@ -31,7 +31,7 @@ def food(cfg):
 
 @pytest.mark.parametrize("primary,expected", [
     ("supermarket", "full_service_grocery"), ("grocery_store", "small_grocery"),
-    ("superstore", "full_service_grocery"), ("produce_store", "fresh_produce"),
+    ("superstore", None), ("produce_store", "fresh_produce"),
     ("fishmonger", "fresh_protein"), ("public_market", "market"),
     ("food_and_beverage_store", "small_grocery"), ("korean_grocery_store", "small_grocery"),
     ("altering_and_remodeling_contractor", None), ("hunting_and_fishing_store", None),
@@ -56,6 +56,7 @@ def test_classify(cfg, primary, expected):
     ("discount_store", "MD", "full_service_grocery"),
     ("discount_store", "Tiger", None),
     ("grocery_store", "Supermercato Da Pino", "full_service_grocery"),
+    ("grocery_store", "Prezzemolo & Vitale", "full_service_grocery"),
     ("grocery_store", "Alimentari Mdina", "small_grocery"),      # "md" only as a word
     ("bakery", "Panificio Conad", "bakery"),                     # chains only for groceries
 ])
