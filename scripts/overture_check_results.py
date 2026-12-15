@@ -61,7 +61,7 @@ def main() -> int:
     for w in warn:
         print("WARNING", w)
     checked = checked.merge(food[["ovt_id", "band", "category", "healthy_fresh"]],
-                            on="ovt_id", how="left")
+                            on="ovt_id", how="inner")  # places no longer food are dropped
     checked["healthy_fresh"] = checked["healthy_fresh"].fillna(False).astype(bool)
     n_done = int(secs["done"].sum())
     print(f"sections done: {n_done} of {len(secs)}, places checked: {len(checked)}")

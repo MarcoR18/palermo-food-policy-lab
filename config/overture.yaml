@@ -23,9 +23,9 @@ classify:
                    trattoria, osteria, snack, chips, hunting, fishing, charter, contractor,
                    farm, distributor, supplier, exporter, consultant, b2b, flea_market,
                    specialty_foods_store, candy, olive_oil, spice, pasta, confectionery,
-                   food_court, food_service, soul_food]
+                   food_court, food_service, soul_food, superstore]
   rules:
-    - {category: full_service_grocery, tokens: [supermarket, hypermarket, superstore]}
+    - {category: full_service_grocery, tokens: [supermarket, hypermarket]}
     - {category: fresh_produce,        tokens: [produce_store, greengrocer, fruit, vegetable,
                                                 farm_stand, farm_shop]}
     - {category: fresh_protein,        tokens: [butcher, butcher_shop, meat_shop, fishmonger,
@@ -50,7 +50,7 @@ classify:
     names: [conad, lidl, eurospin, despar, eurospar, interspar, spar, carrefour, coop,
             ipercoop, md, penny, aldi, deco, decò, sisa, crai, todis, ard, paghi poco, famila,
             simply, sigma, tuodi, tuodì, iperstore, qui discount, il centesimo, gamma, pam,
-            prix, dpiu, dpiù, in's, ins mercato, a&o, supermercato, supermercati,
+            prix, dpiu, dpiù, in's, ins mercato, a&o, prezzemolo, prezzemolo & vitale, supermercato, supermercati,
             supermarket, ipermercato, discount alimentare]
 compare:
   match_radius_m: 50          # chosen default; results also reported for the radii below

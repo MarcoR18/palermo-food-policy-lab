@@ -53,6 +53,8 @@ def main() -> int:
     ap.add_argument("--audit-sample", type=Path, default=PROC / "osm_audit" / "audit_sample.csv")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--force", action="store_true", help="overwrite an existing check sheet")
+    ap.add_argument("--keep-sheet", action="store_true",
+                    help="update the comparison but leave the check sheet and map as they are")
     a = ap.parse_args()
 
     cfg = overture.OvertureConfig.from_yaml(a.config)
@@ -62,7 +64,7 @@ def main() -> int:
     healthy = tags["healthy_fresh_categories"]
     out = a.out or PROC / ("overture_compare_demo" if a.demo else "overture_compare")
     sheet = out / "overture_check_sheet.xlsx"
-    if sheet.exists() and not a.force:
+    if sheet.exists() and not (a.force or a.keep_sheet):
         sys.exit(f"{sheet} already exists (it may contain your answers); use --force to "
                  "overwrite it or --out to write elsewhere")
     out.mkdir(parents=True, exist_ok=True)
@@ -118,6 +120,11 @@ def main() -> int:
     summary["pop_in_those_sections"] = float(sc.loc[hit, "pop_total"].sum())
 
     # ---- manual check kit
+    if a.keep_sheet and sheet.exists():
+        (out / "summary.json").write_text(json.dumps(summary, indent=2, default=int),
+                                          encoding="utf-8")
+        print(f"comparison updated, check sheet kept: {sheet}")
+        return 0
     chk = overture.check_sample(smp, cfg, aud.seed)
     chk.to_csv(out / "check_sample.csv", index=False)
     only = food[~food["matched"]]
