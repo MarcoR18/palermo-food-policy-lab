@@ -166,3 +166,31 @@ of 24/36 when re-scored, and Q036's new alt source RM_001:4 (also cited by the 7
 one more; Q011's alt sources can add retrieval and citation hits on TO_004.
 Items edited after seeing model outputs are a mild source of bias in favour of later runs;
 report v1.0 and v1.1 numbers separately.
+
+## Retrieval comparison with rerankers (2026-12-15, gold set v1.1)
+
+`python scripts/eval_rag.py --retrieval-only` on the author's laptop (CPU only). Retrieval
+only, 36 answerable items; page-level match with ±1 page tolerance.
+
+| configuration | right page in top 5 | top 10 | first rank | MRR@10 | s/question |
+|---|---|---|---|---|---|
+| BM25 | 23 (0.64) | 28 (0.78) | 14 | 0.50 | <0.01 |
+| dense (e5-small) | 27 (0.75) | 31 (0.86) | 18 | 0.63 | 0.02 |
+| hybrid, no city routing | 28 (0.78) | 30 (0.83) | 20 | 0.66 | 0.02 |
+| hybrid (previous default) | 28 (0.78) | 31 (0.86) | 21 | 0.68 | 0.02 |
+| hybrid + `mmarco-mMiniLMv2-L12-H384-v1` | **31 (0.86)** | **33 (0.92)** | **25** | **0.78** | 2.7 |
+| hybrid + `bge-reranker-v2-m3` | 31 (0.86) | 33 (0.92) | 21 | 0.71 | 49.6 |
+
+* The small reranker finds the gold page in the top 5 for Q002, Q003 and Q031 where the
+  hybrid did not, and loses none (exact sign test p = 0.25: consistent, not conclusive with
+  n = 36). Q034 moves to first rank. In the top 10 it gains Q003, Q019, Q031 and loses Q030.
+* The large reranker reaches the same top-5/top-10 coverage but puts the gold page first less
+  often, loses Q013 and is 18 times slower.
+* Q019 (Bari) now enters the top 10 at rank 7, but the LLM reads only 6 passages. Q032 and
+  Q035 are missed by every configuration.
+* The author chose the small reranker, now on by default (`config/rag.yaml`). Both models and
+  their settings were fixed before this run; the choice itself was made on these items, so
+  its numbers are slightly optimistic.
+* The hybrid numbers here (gold v1.1) differ from the v1.0 baseline above (Recall@5 0.72) only
+  because of the gold-set changes listed in "Gold-set changes".
+
