@@ -271,4 +271,4 @@ What follows from it:
   when no city is named, per city of the corpus (Q028; the "all cities" rule was mixed in the
   BM25-only test); review Q030 in the gold set.
 * Limits: the trace is at page level (the model sees chunks, and a page may have several);
-  ranks come from the re-run of retrieval with the same configuration, which is deterministic.
+  ranks are those saved with the run (top 10 after reranking).
