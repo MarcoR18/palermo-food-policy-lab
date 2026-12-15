@@ -194,3 +194,51 @@ only, 36 answerable items; page-level match with ±1 page tolerance.
 * The hybrid numbers here (gold v1.1) differ from the v1.0 baseline above (Recall@5 0.72) only
   because of the gold-set changes listed in "Gold-set changes".
 
+
+## 7B with prompt v3, answer checks and reranker (2026-12-15, gold set v1.1)
+
+Run: `qwen2.5:7b-instruct`, prompt v3 (one fact per line, each with a citation), answer checks
+on (lines without a valid citation, or with numbers not in the cited passage, are dropped),
+reranker `mmarco-mMiniLMv2-L12`, 6 passages to the model, CPU only (median 98 s per question).
+
+The first scoring of this run was wrong because of a bug in the checks: the model wrote
+citations as `(2)`, `([1], [3])` or `(passaggio 3)`, which were not recognised, so 28 of 36
+answers were emptied. The checks were fixed (PR 23) and re-applied to the saved model output
+with `scripts/recheck_answers.py`; the model was not run again.
+
+Automatic metrics after the re-check (36 answerable, 8 unanswerable):
+
+| metric | 7B v1 (14 Dec, gold v1.0) | 7B v3 + checks + reranker |
+|---|---|---|
+| right page cited | 24/36 | 26/36 |
+| citation precision | 0.65 | 0.63 |
+| all numbers right | 5/19 | 6/20 |
+| false abstentions | 3/36 | 4/36 |
+| unanswerable refused | 8/8 | 8/8 |
+
+Human grading by the author, same rubric as for v1
+(`results/qwen2.5-7b_v3_checked_rerank_human_grades.csv`):
+
+| answerable items (n = 36) | 7B v1 | 7B v3 + checks |
+|---|---|---|
+| correct | 14 | 13 |
+| partially correct | 13 | 13 |
+| wrong | 9 | 10 |
+
+Item by item, 9 answers got better and 9 got worse, so overall there is no measurable gain.
+Better: Q003, Q005, Q017, Q024, Q025, Q026 (to correct), Q018, Q031, Q034 (to partial). Worse:
+Q001, Q009, Q015 (to wrong), Q010, Q013, Q014, Q023, Q027, Q029. Of the 5 wrong refusals or
+emptied answers:
+
+* Q009: bug in the checks. The sentence splitter broke the line at the abbreviation "mecc."
+  and dropped the first half. The original line would have been partially correct.
+* Q019: the model wrote citations as a bare trailing number (`... food security) 3`), which
+  the checks do not accept.
+* Q001: the model cited the wrong passage for the date (passage [3] instead of [1]); the check
+  dropped the line as designed.
+* Q015: the model gave a list without any citation; the check dropped it as designed.
+* Q033: the model itself answered NOT_IN_CORPUS.
+
+Wrong answers the checks cannot catch remain: Q016 says "Sì, Bari ha..." citing the
+metropolitan-level act, Q035 mixes documents. Some answers are hard to read (bare repeated
+dates in Q036). The comparison with v1 is indicative: v1 was graded against gold set v1.0.
