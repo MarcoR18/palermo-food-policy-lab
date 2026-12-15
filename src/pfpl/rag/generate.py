@@ -68,7 +68,7 @@ class Answer:
 
 
 NO_BREAK = re.compile(
-    r"(?:^|[\s(])(?:nn?|artt?|co|lett|pagg?|pp?|ss|prot|reg|dott|avv|ing|sig|cfr|d\.?\s?lgs|"
+    r"(?:^|[\s('’])(?:nn?|artt?|co|lett|pagg?|pp?|ss|prot|reg|dott|avv|ing|sig|cfr|d\.?\s?lgs|"
     r"[A-Z]|\d{1,2})\.$",
     re.IGNORECASE,
 )
@@ -211,13 +211,38 @@ CITE = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 LIST_MARK = re.compile(r"^\s*(?:[-*•–]|\d{1,2}[.)])\s+")
 
 
+# Citation styles seen in real model output besides "[2]": "(2)", "([1])", "([1], [3])",
+# "(1, 4)", "[passaggio 3]", "(passaggio 3)". Only groups made of 1-2 digit numbers are read
+# as citations, so "(2016)" or "(art. 2)" stay text.
+_NUM_GROUP = r"\[?\s*\d{1,2}\s*\]?(?:\s*(?:,|;|\be\b|\band\b)\s*\[?\s*\d{1,2}\s*\]?)*"
+# a parenthesised citation must close the sentence or the line, so "(art. 2) del" stays text
+_PAREN_CITE = re.compile(
+    rf"\(\s*(?:(?i:passaggi?o?)\s*)?({_NUM_GROUP})\s*\)(?=\s*(?:[.;:]\s*)?(?:$|[A-ZÀ-Ú-]))",
+    re.MULTILINE,
+)
+_WORD_CITE = re.compile(r"\[\s*passaggi?o?\s*(\d{1,2}(?:\s*(?:,|e)\s*\d{1,2})*)\s*\]", re.I)
+
+
+def normalise_citations(text: str) -> str:
+    """Rewrite the citation styles above as "[n]" / "[n, m]"."""
+
+    def nums(m):
+        return "[" + ", ".join(re.findall(r"\d{1,2}", m.group(1))) + "]"
+
+    text = _WORD_CITE.sub(nums, text)
+    return _PAREN_CITE.sub(nums, text)
+
+
 def split_claims(text: str) -> list[str]:
     """Lines and sentences of a model answer; a citation after the full stop is moved
     before it ("fatto. [2]" -> "fatto [2].") so it stays with its sentence."""
+    text = normalise_citations(text)
     text = re.sub(r"([.;!?])[ \t]*((?:\[\d+(?:\s*,\s*\d+)*\][ \t]*)+)", r" \2\1 ", text)
     claims: list[str] = []
     for line in text.splitlines():
-        line = LIST_MARK.sub("", line).strip()
+        while LIST_MARK.match(line):  # "- 6. Azioni" -> "Azioni"
+            line = LIST_MARK.sub("", line, count=1)
+        line = line.strip()
         if not line:
             continue
         parts: list[str] = []
@@ -230,12 +255,42 @@ def split_claims(text: str) -> list[str]:
     return claims
 
 
+_DOC_REF = re.compile(r"\b[A-Z]{2,6}_\d{3}\b(?:\s*p\.\s*\d+)?|\bp\.\s*\d+\b")
 _THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:[.\u202f\u00a0 ]\d{3})+(?![\d])")
 
 
-def numbers_in(text: str) -> set[str]:
+_MONTHS = {
+    m: str(i)
+    for i, names in enumerate(
+        [
+            ("gennaio", "january"),
+            ("febbraio", "february"),
+            ("marzo", "march"),
+            ("aprile", "april"),
+            ("maggio", "may"),
+            ("giugno", "june"),
+            ("luglio", "july"),
+            ("agosto", "august"),
+            ("settembre", "september"),
+            ("ottobre", "october"),
+            ("novembre", "november"),
+            ("dicembre", "december"),
+        ],
+        1,
+    )
+    for m in names
+}
+
+
+def numbers_in(text: str, months: bool = False) -> set[str]:
     """Numbers written in `text`, normalised: thousands separators removed, decimal comma
-    turned into a point, trailing zeros of decimals dropped ("16.987.305" -> "16987305")."""
+    turned into a point, trailing zeros of decimals dropped ("16.987.305" -> "16987305").
+    With ``months``, month names count as their number ("5 ottobre 2015" has 10), so a date
+    written "05-10-2015" in an answer matches it in the source."""
+    out_months = set()
+    if months:
+        low = text.lower()
+        out_months = {n for name, n in _MONTHS.items() if re.search(rf"\b{name}\b", low)}
     text = CITE.sub(" ", text)
     text = _THOUSANDS.sub(lambda m: re.sub(r"\D", "", m.group(0)), text)
     out = set()
@@ -244,7 +299,7 @@ def numbers_in(text: str) -> set[str]:
         if "." in n:
             n = n.rstrip("0").rstrip(".")
         out.add(n.lstrip("0") or "0")
-    return out
+    return out | out_months
 
 
 def token_support(claim: str, passages: list[str]) -> float:
@@ -296,8 +351,10 @@ def constrain_output(
             dropped.append(f"no_citation: {claim}")
             continue
         sources = [f"{hits[k - 1].chunk.title} {hits[k - 1].chunk.text}" for k in nums]
-        src_numbers = set().union(*(numbers_in(t) for t in sources)) | q_numbers
-        extra = numbers_in(claim) - src_numbers
+        src_numbers = set().union(*(numbers_in(t, months=True) for t in sources)) | q_numbers
+        # document ids and page refs the model copies from the passage headers ("MUFPP_003",
+        # "p.21") are not facts: leave them out of the number check
+        extra = numbers_in(_DOC_REF.sub(" ", claim)) - src_numbers
         if extra:
             dropped.append(f"number_not_in_source ({', '.join(sorted(extra))}): {claim}")
             continue
