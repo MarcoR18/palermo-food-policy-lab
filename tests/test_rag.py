@@ -716,3 +716,42 @@ def test_openai_compat_backend(index, monkeypatch):
             {"generation": {"openai_compat": {**oc, "price_in_usd_per_mtok": None}}},
             "openai_compat",
         )
+
+
+# Citation styles written by qwen2.5 7B in the 2026-12-15 run (prompt v3)
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("- Garantire cibo sano (2)", "Garantire cibo sano [2]"),
+        ("- Ufficio Food Policy. (2)", "Ufficio Food Policy [2]."),
+        ("- Hub di quartiere. ([1])", "Hub di quartiere [1]."),
+        ("- 85.000 pasti. ([1], [3], [5])", "85.000 pasti [1, 3, 5]."),
+        ("- Un fatto (1, 4)", "Un fatto [1, 4]"),
+        ("- Un fatto (passaggio 3)", "Un fatto [3]"),
+        ("- 1. Garantire cibo sano (2)", "Garantire cibo sano [2]"),
+        ("- 6. Azioni [2]", "Azioni [2]"),
+    ],
+)
+def test_split_claims_reads_parenthesised_citations(raw, expected):
+    from pfpl.rag.generate import split_claims
+
+    assert split_claims(raw) == [expected]
+
+
+def test_parentheses_inside_text_are_not_citations():
+    from pfpl.rag.generate import split_claims
+
+    assert split_claims("- Approvato nel 2016 (2016) con l'art. (2) del regolamento") == [
+        "Approvato nel 2016 (2016) con l'art. (2) del regolamento"
+    ]
+
+
+def test_number_check_ignores_doc_ids_and_reads_month_names(index):
+    from pfpl.rag.generate import constrain_output, numbers_in
+
+    assert {"5", "10", "2015"} <= numbers_in("Seduta del 5 ottobre 2015", months=True)
+    hits = index.search("Milan Urban Food Policy Pact categories", 3)
+    k = next(i for i, h in enumerate(hits, 1) if h.chunk.doc_id == "MUFPP_001")
+    raw = f"- Firmato il 15-10-2015 (MUFPP_001 p.1) [{k}]\n- Sei categorie, MUFPP_001 [{k}]"
+    c = constrain_output(raw, hits, 3)
+    assert not c["dropped"] and c["answer"].count("\n") == 1
