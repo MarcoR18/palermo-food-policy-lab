@@ -191,6 +191,15 @@ def test_end_to_end_demo(tmp_path):
     res = json.loads((out / "overture_check_results.json").read_text(encoding="utf-8"))
     s = res["sensitivity_low_access"]
     assert s["plus_all_overture_only"] <= s["plus_conf_ge_0.5"] <= s["osm_only"]
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "overture_filter_eval.py"),
+                        "--demo", "--dir", str(out), "--sensitivity"], capture_output=True,
+                       text=True)
+    assert r.returncode == 0, r.stderr
+    f = json.loads((out / "overture_filter_results.json").read_text(encoding="utf-8"))
+    assert [x["filter"] for x in f["filters"]][0] == "none"
+    assert f["filters"][0]["precision"] == 1.0   # every place marked real above
+    la = f["low_access"]
+    assert la["none"]["all_kept_added"] <= la["conf_ge_0.8"]["all_kept_added"] <= la["osm_only"]
 
 
 def test_low_access_with_no_extra_equals_baseline():
@@ -241,3 +250,36 @@ def test_refresh_pin_links_keeps_answers(tmp_path):
     assert ws.cell(2, 10).hyperlink.target == overture.pin_url(38.10002, 13.30001)
     assert ws.cell(2, 11).value == overture.V_OK
     assert ws.cell(1, 10).value == overture.COL_PIN
+
+
+def test_filter_mask_confidence_and_source():
+    p = pd.DataFrame({"confidence": [0.9, 0.4, None, 0.9, 0.9],
+                      "sources": ["BrightQuery;Overture", "Overture;meta", "meta",
+                                  "BrightQuery;Overture;meta", ""]})
+    assert overture.filter_mask(p, {"name": "none"}).all()
+    assert list(overture.filter_mask(p, {"min_confidence": 0.5})) == [1, 0, 0, 1, 1]
+    # only-BrightQuery dropped, BrightQuery + Meta kept, unknown source kept
+    assert list(overture.filter_mask(p, {"drop_only_sources": ["BrightQuery"]})) == \
+        [0, 1, 1, 1, 1]
+
+
+def test_wilson_interval():
+    lo, hi = overture.wilson(33, 73)
+    assert lo == pytest.approx(0.343, abs=1e-3) and hi == pytest.approx(0.566, abs=1e-3)
+    assert all(np.isnan(overture.wilson(0, 0)))
+
+
+def test_filter_precision(cfg):
+    cfg.filters = [{"name": "none"}, {"name": "hi", "min_confidence": 0.7}]
+    rows = []
+    for s, items in {"A01": [(0.9, overture.V_OK), (0.4, overture.V_GONE)],
+                     "A02": [(0.8, overture.V_OTHER_FOOD), (0.9, overture.V_NOT_FOOD),
+                             (0.3, overture.V_OK), (0.9, overture.V_UNSURE)]}.items():
+        rows += [{"audit_id": s, "verdict": v, "confidence": c, "sources": "meta",
+                  "healthy_fresh": True} for c, v in items]
+    res, draws = overture.filter_precision(pd.DataFrame(rows), cfg)
+    none, hi = res
+    assert (none["n_kept"], none["real_kept"], none["precision"]) == (5, 3, 0.6)
+    assert (hi["n_kept"], hi["real_kept"]) == (3, 2) and hi["kept_real_share"] == round(2 / 3, 4)
+    assert set(draws) == {"none", "hi"} and len(draws["hi"]) > 0
+

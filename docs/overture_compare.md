@@ -143,6 +143,58 @@ findings.
 * The classifier put one supplements shop among small groceries; such errors are caught by
   the check (verdict "not food") but still lower the measured reliability.
 
+## Filters on Overture-only places (run of 2026-12-16)
+
+Question: does a simple filter remove the closed and non-food places that make up most of
+the Overture-only errors? `scripts/overture_filter_eval.py`, filters in `config/overture.yaml`,
+same 73 decided places from 13 sections as above. Every filter is reported; none is picked as
+"best" on these places (author's decision, 2026-12-16).
+
+* **operating_status** gives nothing more: the 74 places marked closed are already dropped.
+  Of the rest, the places marked "open" (all from BrightQuery) were real 10 times in 30, those
+  without a status 23 in 43.
+* **Source update dates** are the same for every place in this release, so they cannot
+  separate stale records.
+
+| filter | checked kept | real | precision | 95% CI (Wilson) | 95% CI (sections) | real shops kept | fresh real/kept | city Overture-only kept |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| none | 73 | 33 | 45% | 34–57% | 32–55% | 100% | 14/18 | 1,373 |
+| confidence ≥ 0.5 | 60 | 29 | 48% | 36–61% | 33–59% | 88% | 13/16 | 1,262 |
+| confidence ≥ 0.6 * | 42 | 25 | 60% | 44–73% | 38–73% | 76% | 12/13 | 904 |
+| confidence ≥ 0.7 | 35 | 22 | 63% | 46–77% | 43–76% | 67% | 11/12 | 830 |
+| confidence ≥ 0.8 * | 33 | 22 | 67% | 50–80% | 44–81% | 67% | 11/12 | 709 |
+| drop BrightQuery-only * | 48 | 25 | 52% | 38–66% | 34–64% | 76% | 12/13 | 976 |
+| both (≥ 0.6, no BrightQuery-only) * | 34 | 21 | 62% | 45–76% | 40–75% | 64% | 11/11 | 789 |
+
+\* added after a first look at the checked places: their precision is optimistic.
+
+**Low-access share** with the Overture-only healthy/fresh places kept by each filter, each
+place kept with probability equal to the filter's precision (40 draws; median and 5th–95th
+percentile). OSM only: 13.1%.
+
+| filter | all kept places added | precision-weighted |
+|---|---:|---:|
+| none | 2.0% | 4.8% (3.4–6.5%) |
+| confidence ≥ 0.5 | 2.0% | 4.6% (3.4–7.0%) |
+| confidence ≥ 0.6 | 2.5% | 4.8% (3.1–8.1%) |
+| confidence ≥ 0.7 | 2.6% | 4.8% (3.4–7.3%) |
+| confidence ≥ 0.8 | 2.6% | 4.5% (3.2–6.3%) |
+| drop BrightQuery-only | 2.7% | 4.9% (4.0–9.0%) |
+| both | 2.8% | 5.3% (3.5–7.4%) |
+
+**Reading.** A confidence threshold of 0.6–0.8 raises precision from 45% to about 60–67%,
+but throws away a quarter to a third of the real shops, and the intervals of neighbouring
+filters overlap. The low-access share stays between 4.5% and 5.3% whatever the filter, so
+the conclusion of the previous section (about 4–5% instead of 13.1%) does not depend on the
+filter. A filter matters only if Overture places are drawn on a map one by one.
+
+**Limits.** Filters are described and measured on the same 73 places (13 sections); there is
+no independent test set. Only 18 checked places are healthy/fresh. The weighting uses the
+precision over all categories, lower than the healthy/fresh one (14/18), so the weighted
+shares lean high. With no filter this method gives 4.8% instead of the 4.2% above, which
+weighted each place by its confidence band. 40 draws make the 95th percentiles noisy. The
+check refers to Overture release 2026-11-18.0.
+
 ## Limits and risks
 
 * **Upper bound**: shops missing from both OSM and Overture are not counted, so true OSM

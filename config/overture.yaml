@@ -68,3 +68,19 @@ check:
   bootstrap: 2000
   ci: 0.95
   draws: 40                   # low-access sensitivity draws
+
+# Fixed filters on Overture-only places, all reported (scripts/overture_filter_eval.py).
+# Author's decision 2026-12-16: report every filter with its CI, no "best" filter picked on
+# the checked places. 0.5 and 0.7 are the band limits set before the check; 0.6, 0.8 and the
+# source filter were added after a first look at the checked places, so their precision is
+# optimistic. operating_status is not a filter here: closed places are already dropped and
+# the remaining "open" label (BrightQuery) did not mark real shops in the check.
+filters:
+  - {name: none}
+  - {name: conf_ge_0.5, min_confidence: 0.5}
+  - {name: conf_ge_0.6, min_confidence: 0.6}
+  - {name: conf_ge_0.7, min_confidence: 0.7}
+  - {name: conf_ge_0.8, min_confidence: 0.8}
+  - {name: no_brightquery_only, drop_only_sources: [BrightQuery]}
+  - {name: no_brightquery_only_conf_ge_0.6, min_confidence: 0.6,
+     drop_only_sources: [BrightQuery]}
