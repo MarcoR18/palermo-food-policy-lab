@@ -59,6 +59,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── download_overture_places.py # Overture Maps Places for Palermo (pip install overturemaps)
 │   ├── compare_overture_osm.py     # OSM vs Overture: matches, gaps per section, check kit
 │   ├── overture_check_results.py   # reliability of Overture-only places, corrected completeness
+│   ├── overture_filter_eval.py     # precision of confidence/source filters, effect on low access
 │   ├── download_policy_docs.py     # policy corpus from the manifest (hashes, pages, status)
 │   ├── build_rag_index.py          # extraction, page-level chunks, BM25 + embeddings
 │   ├── ask.py                      # question -> answer with [doc_id p.N] citations
@@ -139,6 +140,7 @@ python scripts/compare_overture_osm.py          # matches, gaps per section, 20-
 python scripts/osm_audit_map.py --dir data/processed/overture_compare
 # check the Overture-only places in overture_check_sheet.xlsx, then:
 python scripts/overture_check_results.py --sensitivity
+python scripts/overture_filter_eval.py --sensitivity   # confidence/source filters
 ```
 
 Method and limits: [`docs/overture_compare.md`](docs/overture_compare.md).
@@ -147,7 +149,10 @@ First result (2026-12-15, 20 checked sections): about 45% of the places that onl
 are real food shops (78% for healthy/fresh ones); OSM holds at most about half of Palermo's
 food shops, and the share of residents more than 1 km on foot from healthy/fresh food falls
 from 13.1% with OSM alone to about 4% (3–6%). Details in the
-[results section](docs/overture_compare.md#results-palermo-run-of-2026-12-15).
+[results section](docs/overture_compare.md#results-palermo-run-of-2026-12-15). A confidence
+filter (≥ 0.6–0.8) raises that 45% to about 60–67% but drops a quarter to a third of the real
+shops; the low-access share stays at 4.5–5.3% with any filter
+([filters](docs/overture_compare.md#filters-on-overture-only-places-run-of-2026-12-16)).
 
 ### Food-policy RAG and MUFPP matrix
 

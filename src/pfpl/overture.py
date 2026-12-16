@@ -17,6 +17,8 @@ Steps
 4. :func:`reliability` estimates, from the manual check, the share of Overture-only
    places that are real open food shops, by confidence band (cluster bootstrap CI), and
    :func:`corrected_recall` turns it into an estimate of OSM completeness.
+5. :func:`filter_precision` measures fixed filters (confidence threshold, source) on the
+   same checked places: precision, share of real shops kept, Wilson and bootstrap CIs.
 """
 
 from __future__ import annotations
@@ -66,6 +68,7 @@ class OvertureConfig:
     bootstrap: int = 2000
     ci: float = 0.95
     draws: int = 40
+    filters: list[dict[str, Any]] = field(default_factory=list)
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "OvertureConfig":
@@ -89,6 +92,7 @@ class OvertureConfig:
             bootstrap=int(ch["bootstrap"]),
             ci=float(ch["ci"]),
             draws=int(ch["draws"]),
+            filters=[dict(f) for f in c.get("filters", [])],
         )
 
 
@@ -394,6 +398,80 @@ def corrected_recall(osm_n: int, overture_only_by_band: dict[str, int],
     real = osm_n + extra
     return {"osm": osm_n, "estimated_real_overture_only": round(extra, 1),
             "recall_upper_bound": round(osm_n / real, 4) if real else None}
+
+
+# --------------------------------------------------------------------------- #
+# 5. Fixed filters on Overture-only places (confidence, source)
+# --------------------------------------------------------------------------- #
+def source_set(sources: Any) -> set[str]:
+    """Datasets behind a place, without Overture's own confidence entry."""
+    s = sources if isinstance(sources, str) else ""
+    return {x.strip() for x in s.split(";") if x.strip()} - {"Overture"}
+
+
+def filter_mask(places: pd.DataFrame, spec: dict[str, Any]) -> np.ndarray:
+    """Places kept by a filter: ``min_confidence`` (missing confidence = 0) and
+    ``drop_only_sources`` (drop a place whose only sources are in that list)."""
+    keep = np.ones(len(places), bool)
+    if spec.get("min_confidence") is not None:
+        keep &= places["confidence"].fillna(0).to_numpy() >= float(spec["min_confidence"])
+    drop = set(spec.get("drop_only_sources") or [])
+    if drop:
+        srcs = places["sources"].map(source_set)
+        keep &= ~srcs.map(lambda x: bool(x) and x <= drop).to_numpy()
+    return keep
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """Wilson score interval for a proportion (better than the normal one at small n)."""
+    if n == 0:
+        return (math.nan, math.nan)
+    p = k / n
+    den = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / den
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return (c - h, c + h)
+
+
+def filter_precision(checked: pd.DataFrame, cfg: OvertureConfig, seed: int = 0
+                     ) -> tuple[list[dict[str, Any]], dict[str, np.ndarray]]:
+    """Precision of each filter in ``cfg.filters`` on the checked Overture-only places.
+
+    ``checked`` needs ``audit_id``, ``verdict``, ``confidence``, ``sources`` and
+    ``healthy_fresh``; "incerto" rows are left out. Precision = real open food shops / kept;
+    kept_real = real shops kept / all real shops checked (what the filter throws away).
+    CIs: Wilson (rows independent) and bootstrap over sections (rows clustered).
+    Returns (one dict per filter, bootstrap draws of precision per filter)."""
+    c = checked[checked["verdict"].isin(VERDICTS) & (checked["verdict"] != V_UNSURE)].copy()
+    c["real"] = c["verdict"].isin([V_OK, V_OTHER_FOOD])
+    c = c.reset_index(drop=True)
+    fresh = c["healthy_fresh"].fillna(False).astype(bool).to_numpy()
+    real = c["real"].to_numpy()
+    secs = c["audit_id"].unique()
+    idx = {a: np.flatnonzero(c["audit_id"].to_numpy() == a) for a in secs}
+    rng = np.random.default_rng(seed)
+    boots = [np.concatenate([idx[a] for a in rng.choice(secs, len(secs), replace=True)])
+             for _ in range(cfg.bootstrap)]
+    lo, hi = (1 - cfg.ci) / 2, 1 - (1 - cfg.ci) / 2
+    rows, draws = [], {}
+    for spec in cfg.filters:
+        k = filter_mask(c, spec)
+        n, r = int(k.sum()), int((k & real).sum())
+        b = np.array([real[i][k[i]].mean() if k[i].any() else np.nan for i in boots])
+        b = b[~np.isnan(b)]
+        draws[spec["name"]] = b
+        w = wilson(r, n)
+        rows.append({
+            "filter": spec["name"], "n_kept": n, "real_kept": r,
+            "precision": round(r / n, 4) if n else None,
+            "ci_wilson": [round(w[0], 4), round(w[1], 4)] if n else [None, None],
+            "ci_bootstrap_sections": [round(float(np.quantile(b, lo)), 4),
+                                      round(float(np.quantile(b, hi)), 4)] if len(b) else
+                                     [None, None],
+            "kept_real_share": round(r / real.sum(), 4) if real.sum() else None,
+            "healthy_fresh_kept": int((k & fresh).sum()),
+            "healthy_fresh_real_kept": int((k & fresh & real).sum())})
+    return rows, draws
 
 
 # --------------------------------------------------------------------------- #
