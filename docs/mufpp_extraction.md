@@ -10,15 +10,17 @@ PDF page, checked in code and then reviewed by the author.
 
 * `indicator_id`: one of the 44 indicators in `config/mufpp_indicators.yaml`; secondary
   indicators go in `note`.
-* `status`: `adopted` (act, body or service in force), `planned` (action listed in an adopted
-  document, implementation not shown), `draft` (draft plan or participatory process, e.g.
-  Bari BA_001), `context` (other body or level, e.g. Città Metropolitana di Bari).
+* `status`: `committed` (action, body, rule or service in a document adopted by the city),
+  `draft` (draft plan or participatory process, e.g. Bari BA_001), `context` (other body or
+  level, e.g. Città Metropolitana di Bari). v0.1 split `committed` into `adopted` (in force) and
+  `planned` (listed, implementation not shown); the author merged them in v0.2 because the other
+  cities serve as examples for Palermo, not as a ranking of implementation.
 * `page`: 1-based PDF page, not the printed number. MI_002 has two printed pages per PDF page.
 * An empty cell means "no evidence in this corpus", not "the city does nothing".
 
 ## Extraction
 
-Pilot (v0.1, 2026-12-16): MI_002 (food policy guidelines, 17 pp.) and MI_003 (Giunta resolution
+Pilot (2026-12-16): MI_002 (food policy guidelines, 17 pp.) and MI_003 (Giunta resolution
 1041/2016, 11 pp., scanned). Every page read in full by Claude (Opus 5.5) in a chat session,
 not by a script: the rows are reproducible to check, not to regenerate. MI_003 and MI_001
 have no text layer; they were read through Tesseract OCR (Italian), so they are also missing
@@ -43,7 +45,9 @@ text layer instead of the OCR text. After the fixes 52/52 rows pass.
 ## Review and reliability metric
 
 `*_review.xlsx`: the author sets `verdict` = corretta / da correggere / da eliminare for every
-row. `python scripts/mufpp_extraction.py score <xlsx>` gives the share of each verdict per city
+row, judging only whether the row is a city measure matching its quote and whether the
+indicator fits. The quote's presence on the page is left to the code, so the PDF is opened only
+in case of doubt (about 30 s per row instead of 1-2 min). `python scripts/mufpp_extraction.py score <xlsx>` gives the share of each verdict per city
 and per document: this correction rate is the reliability figure published with the matrix.
 
 ## Limits

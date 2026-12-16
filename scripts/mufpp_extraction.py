@@ -2,8 +2,8 @@
 """MUFPP measure extraction: OCR of scanned acts, automatic checks, review sheet, scores.
 
     python scripts/mufpp_extraction.py ocr MI_003          # needs the tesseract CLI (+ ita)
-    python scripts/mufpp_extraction.py check eval/mufpp/extraction_v0.1.csv
-    python scripts/mufpp_extraction.py score eval/mufpp/review_v0.1.xlsx
+    python scripts/mufpp_extraction.py check eval/mufpp/extraction_v0.2.csv
+    python scripts/mufpp_extraction.py score eval/mufpp/extraction_v0.2_review.xlsx
 
 `check` reads the extraction CSV (one row per measure: city, MUFPP indicator, measure, status,
 doc_id, PDF page, exact quote), checks every quote against the cited page and writes
@@ -108,13 +108,16 @@ def write_review_sheet(df: pd.DataFrame, titles: dict[int, str], path: Path) -> 
     for line in [
         "Revisione dell'estrazione MUFPP: una riga = una misura della città, "
         "con citazione e pagina.",
-        "Per ogni riga apri il PDF alla pagina indicata (pagina del PDF, non il numero stampato).",
-        "verdict: corretta = misura, indicatore, stato e citazione giusti.",
+        "Non serve aprire il PDF: il codice ha già verificato che la citazione sia nella pagina.",
+        "Per ogni riga leggi misura (E) e citazione (I) e rispondi a due domande:",
+        "1) È un'azione o un impegno del Comune, e la misura dice la stessa cosa della citazione?",
+        "2) La misura serve all'indicatore MUFPP indicato (titolo in D)?",
+        "verdict: corretta = sì a entrambe le domande.",
         "verdict: da correggere = la misura c'è ma qualcosa è sbagliato "
         "(scrivi cosa in nota_marco).",
         "verdict: da eliminare = non è una misura della città o non riguarda l'indicatore.",
-        "status: adopted = atto o servizio in vigore; planned = azione prevista in un documento "
-        "adottato; draft = bozza/percorso partecipativo; context = altro ente o solo contesto.",
+        "status (non da controllare): committed = in un documento adottato dal Comune; "
+        "draft = bozza/percorso partecipativo; context = altro ente o livello.",
         "Colonna 'controlli': rosso = il controllo automatico ha trovato un problema "
         "(citazione non trovata alla pagina, numero non presente nella citazione).",
     ]:
