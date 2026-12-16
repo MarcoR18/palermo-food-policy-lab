@@ -97,6 +97,9 @@ optimistic: freeze ~30% of the items as held-out before tuning anything.
 
 ## MUFPP indicator matrix (`scripts/build_mufpp_matrix.py`)
 
+Screening only. The published matrix comes from measure extraction: see
+[`mufpp_extraction.md`](mufpp_extraction.md).
+
 `config/mufpp_indicators.yaml` holds the 44 indicators of the MUFPP Monitoring Framework,
 with verbatim titles from the official MUFPP site and the recommended actions they belong to.
 The `search_it` field adds Italian search terms written for this project (not official text).
@@ -119,7 +122,9 @@ With `--no-dense` (BM25 only) labels are lexical and only `weak`/`none`: not mea
 
 ## Known limits and risks
 
-* **Scanned PDFs** are not OCR-ed: check `corpus_qa.csv` (`empty_share`).
+* **Scanned PDFs** are not OCR-ed: check `corpus_qa.csv` (`empty_share`). MI_001 and MI_003
+  (Milan's two resolutions) are scans, so the index misses them; `scripts/mufpp_extraction.py ocr`
+  produces their text for the MUFPP extraction.
 * **Drafts vs adopted acts**: Bari's municipal document is a 2025 draft; the Città Metropolitana
   food policy is a different administrative level. Answers must say so (the doc title is in
   every citation).
