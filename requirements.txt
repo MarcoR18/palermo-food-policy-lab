@@ -17,6 +17,7 @@ matplotlib>=3.9
 pypdf[crypto]>=5.0    # crypto: some municipal PDFs are AES-encrypted (MI_005)
 sentence-transformers>=3.0
 rank-bm25>=0.2
+pypdfium2>=4.0       # page images for OCR of scanned acts (scripts/mufpp_extraction.py ocr)
 # optional API backend (scripts/eval_rag.py --backend anthropic); not needed otherwise
 anthropic>=2.0
 
