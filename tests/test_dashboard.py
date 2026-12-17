@@ -86,3 +86,34 @@ def test_demo_end_to_end(tmp_path):
     gj = json.loads((tmp_path / "quartieri.geojson").read_text(encoding="utf-8"))
     assert len(gj["features"]) == 2
     assert '"synthetic_demo":true' in (tmp_path / "i.html").read_text(encoding="utf-8")
+
+
+def test_food_aid_list_is_complete_and_inside_palermo():
+    from pfpl import food_aid
+
+    pts = food_aid.load_points(ROOT / "config" / "food_aid_points.csv")
+    assert pts["point_id"].is_unique
+    assert pts["source_url"].str.startswith("https://").all()
+    assert pts["lat"].between(38.04, 38.25).all() and pts["lon"].between(13.22, 13.45).all()
+
+
+def test_food_aid_rejects_rows_without_source(tmp_path):
+    from pfpl import food_aid
+
+    p = tmp_path / "pts.csv"
+    p.write_text("point_id,name,service,address,lat,lon,location_method,source_url\n"
+                 "X1,a,meals,b,38.1,13.3,nominatim_street,\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="X1"):
+        food_aid.load_points(p)
+
+
+def test_food_aid_counts_per_quartiere():
+    from pfpl import food_aid
+
+    polys = gpd.GeoDataFrame({"quartiere_id": ["A", "B"]},
+                             geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10)], crs=synthetic.CRS)
+    pts = gpd.GeoDataFrame({"point_id": ["p1", "p2", "p3"]},
+                           geometry=[Point(1, 1), Point(2, 2), Point(50, 50)], crs=synthetic.CRS)
+    pts = food_aid.assign_quartiere(pts, polys)
+    t = food_aid.by_quartiere(pts, polys, "city").set_index("quartiere_id")["n_food_aid_points"]
+    assert t.to_dict() == {"A": 2, "B": 0, "city": 3}

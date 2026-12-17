@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Quartiere tables for the dashboard (theme: walking access to fresh food).
+"""Quartiere tables for the dashboard (fresh-food access, school canteens, food aid).
 
     python scripts/build_dashboard_data.py           # real data, about 15 s per scenario
     python scripts/build_dashboard_data.py --demo    # synthetic city, offline
@@ -25,7 +25,7 @@ import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pfpl import access, dashboard, overture, schools, synthetic  # noqa: E402
+from pfpl import access, dashboard, food_aid, overture, schools, synthetic  # noqa: E402
 
 PROC = ROOT / "data" / "processed"
 OSM = ROOT / "data" / "raw" / "osm"
@@ -79,6 +79,8 @@ def main() -> int:
                     default=PROC / "schools" / "schools_geocoded.csv",
                     help="from scripts/geocode_schools.py; the canteen theme is skipped "
                          "if missing")
+    ap.add_argument("--food-aid", type=Path, default=ROOT / "config" / "food_aid_points.csv",
+                    help="hand list of food-aid points from public documents")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
@@ -132,6 +134,21 @@ def main() -> int:
         themes.append("canteens")
         print(f"canteens: {len(pts)} schools, located {canteen_meta['precision']}")
 
+    aid_meta = None
+    if not a.demo and a.food_aid.exists():
+        pts = food_aid.assign_quartiere(food_aid.load_points(a.food_aid), polys)
+        table = table.merge(food_aid.by_quartiere(pts, polys, dashboard.CITY_ID),
+                            on="quartiere_id", how="left")
+        aid_meta = {
+            "n_points": int(len(pts)),
+            "n_quartieri_with_point": int(pts["quartiere_id"].nunique()),
+            "location_method": pts["location_method"].value_counts().to_dict(),
+            "points": food_aid.popup_records(pts),
+        }
+        themes.append("aid")
+        print(f"food aid: {len(pts)} known points in "
+              f"{aid_meta['n_quartieri_with_point']} quartieri")
+
     table.to_csv(out / "quartieri.csv", index=False, float_format="%.4f")
     gj = dashboard.to_geojson(polys, table[table.quartiere_id != dashboard.CITY_ID])
     (out / "quartieri.geojson").write_text(json.dumps(gj, ensure_ascii=False),
@@ -142,7 +159,7 @@ def main() -> int:
         "precision_median": round(precision, 3),
         "low_access_m": acfg.low_access_m, "min_population": acfg.min_population,
         "n_fresh_osm": int(len(fresh_osm)), "n_fresh_overture_only": int(len(only)),
-        "themes": themes, "canteens": canteen_meta,
+        "themes": themes, "canteens": canteen_meta, "food_aid": aid_meta,
         "method": "Low access = section mean walking distance to the nearest healthy/fresh "
                   f"outlet above {acfg.low_access_m:.0f} m (sections with at least "
                   f"{acfg.min_population} residents), share of all residents. Central "

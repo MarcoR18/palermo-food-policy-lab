@@ -31,6 +31,8 @@ SOURCES = [
     "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
     "Schools: Ministero dell'Istruzione e del Merito open data (IODL 2.0), located with "
     "Nominatim / &copy; OpenStreetMap contributors",
+    "Food-aid points: public documents listed per point (UniPa FAMI brochure; Caritas "
+    "diocesana Palermo, Report 23-24)",
     "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
 ]
 
@@ -52,6 +54,26 @@ def canteen_limits(c: dict) -> list[str]:
         f"not found; {100 * located:.0f}% of primary pupils are in located schools. "
         "Schools not located count only in the city figure.",
         "Pupils are counted where the school is, not where they live.",
+    ]
+
+
+def aid_limits(f: dict) -> list[str]:
+    street = f["location_method"].get("nominatim_street", 0)
+    return [
+        f"These are the {f['n_points']} food-aid points that a public document names with an "
+        "address; each point links to its source. It is a floor, not a census: the diocesan "
+        "Caritas reports 113 aid centres and 72 parishes distributing EU food aid (Report "
+        "23-24, pp. 6-7), and does not publish their addresses.",
+        "OpenStreetMap has no food bank or soup kitchen tagged in Palermo (query of "
+        "17 December 2026), and no open dataset of food-aid points exists.",
+        "The main list is an undated University of Palermo brochure (FAMI 2014-2020 "
+        "project, it still mentions Covid-19 food vouchers): times and services may have "
+        "changed. Only the Caritas canteen is confirmed for 2024.",
+        f"Points were placed at the same address in Overture Maps or, for {street} of them, "
+        "at the middle of the street with Nominatim: the position can be off by a few "
+        "hundred metres.",
+        "With so few points, a walking distance per quartiere would describe the list more "
+        "than the city, so the map shows the points and a count only.",
     ]
 
 
@@ -108,6 +130,8 @@ def main() -> int:
     meta["limits"] = {"fresh": limits(meta, check)}
     if meta.get("canteens"):
         meta["limits"]["canteens"] = canteen_limits(meta["canteens"])
+    if meta.get("food_aid"):
+        meta["limits"]["aid"] = aid_limits(meta["food_aid"])
     meta["sources"] = SOURCES
 
     out.parent.mkdir(parents=True, exist_ok=True)

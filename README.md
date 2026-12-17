@@ -140,8 +140,11 @@ exactly. Fresh-food access per quartiere is reported as a range: OSM only (upper
 OSM plus Overture-only places kept with the precision measured in the manual check
 (central value and 5th–95th percentile), OSM plus all Overture-only places (lower bound).
 School canteens per quartiere (state primary schools, MIM 2024/25): share of pupils in
-tempo pieno (lunch at school) and share in schools with a canteen room. Settings:
-[`config/quartieri.yaml`](config/quartieri.yaml).
+tempo pieno (lunch at school) and share in schools with a canteen room. Food aid: no open
+dataset exists and OSM tags no food bank or soup kitchen in Palermo, so the map shows the
+points that public documents name with an address, one source per row in
+[`config/food_aid_points.csv`](config/food_aid_points.csv) (8 points; a floor, not a
+census). Settings: [`config/quartieri.yaml`](config/quartieri.yaml).
 
 ### OSM completeness audit
 

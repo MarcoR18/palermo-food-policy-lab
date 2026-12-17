@@ -72,6 +72,7 @@ ul.limits li { margin-bottom: 4px; }
 footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .tip { font-size: 12.5px; }
 .panel[hidden] { display: none; }
+.leaflet-popup-content .note { color: #555555; }
 </style>
 </head>
 <body>
@@ -158,8 +159,15 @@ const IND = {
     fmt: pct, breaks: [0.40, 0.25, 0.10, 0.01], worseHigh: false,
     classes: ["40% or more", "25-40%", "10-25%", "1-10%", "< 1%"],
     note: "A canteen room in at least one of the school's buildings, as declared to the Ministry. Grey = no data."
+  },
+  n_food_aid_points: {
+    label: "Known food-aid points",
+    fmt: v => num(v), breaks: [], worseHigh: false, neutral: true, classes: [],
+    rankLabel: "Known points per quartiere (the list is incomplete: zero means none known, not none there).",
+    note: "Canteens, breakfasts and food parcels named with an address in a public document. Click a circle for its source. Quartieri are not coloured: the list is too short to rank them."
   }
 };
+const rampOf = s => (s.ramp || [0, 1, 2, 3, 4]).map(i => RAMP[i]);
 
 const THEMES = {
   fresh: {
@@ -198,9 +206,25 @@ const THEMES = {
     table: [["n_primary_schools", "Primary schools", v => num(v)], ["pupils_primary", "Pupils", v => num(v)],
       ["share_tempo_pieno", "Tempo pieno", pct], ["share_pupils_canteen_space", "Canteen room", pct],
       ["n_infanzia_schools", "Pre-primary schools", v => num(v)], ["share_infanzia_canteen_space", "Pre-primary canteen", pct]]
+  },
+  aid: {
+    tab: "Food aid points", inds: ["n_food_aid_points"], markers: true,
+    kpis: c => {
+      const f = meta.food_aid || {};
+      return [[num(c.n_food_aid_points), "food-aid points named with an address in public documents"],
+        [`${num(f.n_quartieri_with_point)} of 25`, "quartieri have at least one known point"],
+        ["0", "food banks or soup kitchens tagged in OpenStreetMap for Palermo"],
+        ["113", "aid centres reported by the diocesan Caritas (2023-24), addresses not published"]];
+    },
+    detail: p => {
+      const pts = ((meta.food_aid || {}).points || []).filter(x => x.quartiere_id === p.quartiere_id);
+      return [["Known food-aid points", num(p.n_food_aid_points)]].concat(
+        pts.map(x => [x.service, `${x.name}, ${x.address}`]));
+    },
+    table: [["pop_total", "Residents", v => num(v)], ["n_food_aid_points", "Known points", v => num(v)]]
   }
 };
-const PLANNED = ["Food aid points", "City level, 6 MUFPP areas"];
+const PLANNED = ["City level, 6 MUFPP areas"];
 
 const feats = DATA.geojson.features;
 const city = DATA.city, meta = DATA.meta;
@@ -216,7 +240,7 @@ function cls(key, v) {
   else { while (i < s.breaks.length && v < s.breaks[i]) i++; }
   return i;
 }
-const color = (key, v) => { const c = cls(key, v); return c < 0 ? (dark ? "#383838" : "#efefef") : RAMP[c]; };
+const color = (key, v) => { if (IND[key].neutral) return dark ? "#2a2a2a" : "#e9e9e9"; const c = cls(key, v); return c < 0 ? (dark ? "#383838" : "#efefef") : rampOf(IND[key])[c]; };
 
 // tabs
 const tabs = document.getElementById("tabs");
@@ -249,6 +273,18 @@ const layer = L.geoJSON(DATA.geojson, {
 }).addTo(map);
 map.fitBounds(layer.getBounds(), {padding: [10, 10]});
 
+// food-aid points: shown only on their tab
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const LOC = {overture_same_address: "same address in Overture Maps",
+             nominatim_street: "street only (Nominatim): position approximate"};
+const points = L.layerGroup((((meta.food_aid || {}).points) || []).map(x =>
+  L.circleMarker([x.lat, x.lon], {radius: 7, weight: 2, color: dark ? "#121212" : "#ffffff",
+                                  fillColor: dark ? "#f0f0f0" : "#191919", fillOpacity: 1})
+   .bindPopup(`<b>${esc(x.name)}</b><br>${esc(x.service)}, ${esc(x.schedule)}<br>${esc(x.address)}` +
+     `<br><span class="note">Location: ${esc(LOC[x.location_method] || x.location_method)}</span>` +
+     `<br>Source: ${(x.source_url || []).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">document ${i + 1}</a>`).join(", ")}` +
+     (x.source_note ? `<br><span class="note">${esc(x.source_note)}</span>` : ""))));
+
 function style(f) {
   const s = f.properties.quartiere_id === selected;
   return { fillColor: color(cur, f.properties[cur]), fillOpacity: 0.82,
@@ -272,8 +308,9 @@ function select(id) {
 function legend() {
   const s = IND[cur];
   document.getElementById("legend").innerHTML = s.classes.map((c, i) =>
-    `<span class="item"><span class="sw" style="background:${RAMP[i]}"></span>${c}</span>`).join("") +
-    `<span class="item"><span class="sw" style="background:${dark ? "#383838" : "#efefef"}"></span>no data</span>`;
+    `<span class="item"><span class="sw" style="background:${rampOf(s)[i]}"></span>${c}</span>`).join("") +
+    (THEMES[theme].markers ? `<span class="item"><span class="sw" style="background:${dark ? "#f0f0f0" : "#191919"};width:12px;border-radius:50%"></span>food-aid point</span>` : "") +
+    (s.neutral ? "" : `<span class="item"><span class="sw" style="background:${dark ? "#383838" : "#efefef"}"></span>no data</span>`);
   document.getElementById("ind-note").textContent = s.note;
 }
 
@@ -283,7 +320,7 @@ function bars() {
   const rows = all.filter(p => ok(p[cur])).sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur])
     .concat(all.filter(p => !ok(p[cur])));
   const max = Math.max(...rows.filter(p => ok(p[cur])).map(p => s.band ? p[s.band[1]] : p[cur])) || 1;
-  const cityLine = `<div class="note" style="margin:4px 0 6px">Ranked from least to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
+  const cityLine = `<div class="note" style="margin:4px 0 6px">${s.rankLabel || "Ranked from least to best covered."} Palermo: ${s.fmt(city[cur])}</div>`;
   document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
     const v = ok(p[cur]) ? p[cur] : 0;
     const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";
@@ -318,6 +355,7 @@ function table() {
 function redraw() { layer.setStyle(style); legend(); bars(); }
 function drawTheme() {
   const T = THEMES[theme];
+  if (T.markers) points.addTo(map); else points.remove();
   document.getElementById("kpis").innerHTML = T.kpis(city)
     .map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
   sel.innerHTML = T.inds.map(k => `<option value="${k}">${IND[k].label}</option>`).join("");
