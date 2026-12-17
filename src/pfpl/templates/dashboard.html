@@ -81,16 +81,11 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
     <a href="https://github.com/MarcoR18/palermo-food-policy-lab">Palermo Food Policy Lab</a>.
     The companion question, what Milano, Torino, Roma and Bari have done on the same themes,
     is answered by the policy matrix in the repository.</p>
-  <nav>
-    <button class="on">Fresh food access</button>
-    <button disabled>School canteens <small>(in preparation)</small></button>
-    <button disabled>Food aid points <small>(in preparation)</small></button>
-    <button disabled>City level, 6 MUFPP areas <small>(in preparation)</small></button>
-  </nav>
+  <nav id="tabs"></nav>
 </header>
 
 <main>
-<section class="panel" id="p-fresh">
+<section class="panel">
   <div class="kpis" id="kpis"></div>
 
   <div class="controls">
@@ -151,34 +146,90 @@ const IND = {
     fmt: v => num(v, 2), breaks: [1.2, 0.9, 0.6, 0.4], worseHigh: false,
     classes: ["1.2 or more", "0.9-1.2", "0.6-0.9", "0.4-0.6", "< 0.4"],
     note: "OSM shops plus Overture-only shops weighted by their measured precision. Darker = fewer shops."
+  },
+  share_tempo_pieno: {
+    label: "Primary pupils in tempo pieno (school lunch included)",
+    fmt: pct, breaks: [0.20, 0.10, 0.05, 0.01], worseHigh: false,
+    classes: ["20% or more", "10-20%", "5-10%", "1-5%", "< 1%"],
+    note: "State primary schools located in the quartiere, school year 2024/25. Darker = fewer pupils with school lunch."
+  },
+  share_pupils_canteen_space: {
+    label: "Primary pupils in schools with a canteen room",
+    fmt: pct, breaks: [0.40, 0.25, 0.10, 0.01], worseHigh: false,
+    classes: ["40% or more", "25-40%", "10-25%", "1-10%", "< 1%"],
+    note: "A canteen room in at least one of the school's buildings, as declared to the Ministry. Grey = no data."
   }
 };
 
+const THEMES = {
+  fresh: {
+    tab: "Fresh food access", inds: ["low_access", "dist_fresh_m", "fresh_per_1000"],
+    kpis: c => [
+      [pct(c.low_access), `of residents have low walking access to fresh food (range ${pct(c.low_access_p05)}-${pct(c.low_access_p95)})`],
+      [pct(c.low_access_osm_only), "with OpenStreetMap shops only: an upper bound, OSM misses about half the shops"],
+      [num(c.dist_fresh_m) + " m", "average walk to the nearest fresh-food shop"],
+      [num(c.fresh_per_1000, 2), "fresh-food shops per 1,000 residents"]],
+    detail: p => [
+      ["Low access to fresh food", `${pct(p.low_access)} (range ${pct(p.low_access_p05)}-${pct(p.low_access_p95)}; OSM only ${pct(p.low_access_osm_only)})`],
+      ["Average walk to fresh food", `${num(p.dist_fresh_m)} m (OSM only ${num(p.dist_fresh_osm_only_m)} m)`],
+      ["Fresh-food shops", `${p.n_fresh_osm} in OSM + ${p.n_fresh_overture_only} only in Overture`],
+      ["per 1,000 residents", num(p.fresh_per_1000, 2)],
+      ["Residents aged 65+", pct(p.share_65_plus)],
+      ["Aged 9+ with at most lower-secondary education", pct(p.share_low_edu)]],
+    table: [["pop_total", "Residents", v => num(v)], ["low_access", "Low access", pct],
+      ["low_access_p05", "range low", pct], ["low_access_p95", "range high", pct],
+      ["low_access_osm_only", "OSM only", pct], ["dist_fresh_m", "Walk (m)", v => num(v)],
+      ["fresh_per_1000", "Shops / 1,000", v => num(v, 2)], ["share_65_plus", "65+", pct],
+      ["share_low_edu", "Low education", pct]]
+  },
+  canteens: {
+    tab: "School canteens", inds: ["share_tempo_pieno", "share_pupils_canteen_space"],
+    kpis: c => [
+      [pct(c.share_tempo_pieno), "of state primary pupils are in tempo pieno, with lunch at school"],
+      [pct(c.share_pupils_canteen_space), "of primary pupils (with data) are in a school with a canteen room"],
+      [num(c.pupils_primary), `pupils in ${c.n_primary_schools} state primary schools, school year 2024/25`],
+      [pct(c.share_infanzia_canteen_space), `of ${c.n_infanzia_schools} state pre-primary schools (with data) have a canteen room`]],
+    detail: p => [
+      ["State primary schools", `${num(p.n_primary_schools)} (${num(p.pupils_primary)} pupils)`],
+      ["Pupils in tempo pieno", pct(p.share_tempo_pieno)],
+      ["Pupils in schools with a canteen room", pct(p.share_pupils_canteen_space) + (p.pupils_primary_canteen_unknown ? ` (${num(p.pupils_primary_canteen_unknown)} pupils without data)` : "")],
+      ["Pre-primary schools with a canteen room", `${pct(p.share_infanzia_canteen_space)} of ${num(p.n_infanzia_schools)}`],
+      ["Residents (census 2021)", num(p.pop_total)]],
+    table: [["n_primary_schools", "Primary schools", v => num(v)], ["pupils_primary", "Pupils", v => num(v)],
+      ["share_tempo_pieno", "Tempo pieno", pct], ["share_pupils_canteen_space", "Canteen room", pct],
+      ["n_infanzia_schools", "Pre-primary schools", v => num(v)], ["share_infanzia_canteen_space", "Pre-primary canteen", pct]]
+  }
+};
+const PLANNED = ["Food aid points", "City level, 6 MUFPP areas"];
+
 const feats = DATA.geojson.features;
 const city = DATA.city, meta = DATA.meta;
-let cur = "low_access", selected = null;
+const avail = meta.themes || ["fresh"];
+let theme = avail[0], cur = THEMES[theme].inds[0], selected = null;
+const ok = v => v != null && !(typeof v === "number" && isNaN(v));
 
 function cls(key, v) {
   const s = IND[key];
-  if (v == null || isNaN(v)) return -1;
+  if (!ok(v)) return -1;
   let i = 0;
   if (s.worseHigh) { while (i < s.breaks.length && v >= s.breaks[i]) i++; }
   else { while (i < s.breaks.length && v < s.breaks[i]) i++; }
   return i;
 }
-const color = (key, v) => { const c = cls(key, v); return c < 0 ? "var(--nodata)" : RAMP[c]; };
+const color = (key, v) => { const c = cls(key, v); return c < 0 ? (dark ? "#383838" : "#efefef") : RAMP[c]; };
 
-// KPIs (city)
-document.getElementById("kpis").innerHTML = [
-  [pct(city.low_access), `of residents have low walking access to fresh food (range ${pct(city.low_access_p05)}-${pct(city.low_access_p95)})`],
-  [pct(city.low_access_osm_only), "with OpenStreetMap shops only: an upper bound, OSM misses about half the shops"],
-  [num(city.dist_fresh_m) + " m", "average walk to the nearest fresh-food shop"],
-  [num(city.fresh_per_1000, 2), "fresh-food shops per 1,000 residents"]
-].map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+// tabs
+const tabs = document.getElementById("tabs");
+function drawTabs() {
+  tabs.innerHTML = Object.entries(THEMES).map(([k, t]) => avail.includes(k)
+      ? `<button data-k="${k}" class="${k === theme ? "on" : ""}">${t.tab}</button>`
+      : `<button disabled>${t.tab} <small>(in preparation)</small></button>`).join("") +
+    PLANNED.map(t => `<button disabled>${t} <small>(in preparation)</small></button>`).join("");
+  tabs.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => {
+    theme = b.dataset.k; cur = THEMES[theme].inds[0]; drawTabs(); drawTheme(); });
+}
 
-// indicator select
 const sel = document.getElementById("ind");
-sel.innerHTML = Object.entries(IND).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join("");
 sel.onchange = () => { cur = sel.value; redraw(); };
 
 // map
@@ -207,15 +258,10 @@ function style(f) {
 const byId = id => feats.find(f => f.properties.quartiere_id === id).properties;
 
 function show(p) {
-  const r = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
+  const rows = [["Residents (census 2021)", num(p.pop_total)]].concat(THEMES[theme].detail(p))
+    .filter((r, i, a) => a.findIndex(x => x[0] === r[0]) === i);
   document.getElementById("detail").innerHTML = `<h3>${p.quartiere_name}</h3><dl>` +
-    r("Residents (census 2021)", num(p.pop_total)) +
-    r("Low access to fresh food", `${pct(p.low_access)} (range ${pct(p.low_access_p05)}-${pct(p.low_access_p95)}; OSM only ${pct(p.low_access_osm_only)})`) +
-    r("Average walk to fresh food", `${num(p.dist_fresh_m)} m (OSM only ${num(p.dist_fresh_osm_only_m)} m)`) +
-    r("Fresh-food shops", `${p.n_fresh_osm} in OSM + ${p.n_fresh_overture_only} only in Overture`) +
-    r("per 1,000 residents", num(p.fresh_per_1000, 2)) +
-    r("Residents aged 65+", pct(p.share_65_plus)) +
-    r("Aged 9+ with at most lower-secondary education", pct(p.share_low_edu)) + `</dl>`;
+    rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("") + `</dl>`;
 }
 function select(id) {
   selected = selected === id ? null : id;
@@ -226,23 +272,25 @@ function select(id) {
 function legend() {
   const s = IND[cur];
   document.getElementById("legend").innerHTML = s.classes.map((c, i) =>
-    `<span class="item"><span class="sw" style="background:${RAMP[i]}"></span>${c}</span>`).join("");
+    `<span class="item"><span class="sw" style="background:${RAMP[i]}"></span>${c}</span>`).join("") +
+    `<span class="item"><span class="sw" style="background:${dark ? "#383838" : "#efefef"}"></span>no data</span>`;
   document.getElementById("ind-note").textContent = s.note;
 }
 
 function bars() {
   const s = IND[cur];
-  const rows = feats.map(f => f.properties).slice()
-    .sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur]);
-  const max = Math.max(...rows.map(p => s.band ? p[s.band[1]] : p[cur]), s.worseHigh ? 0 : 0) || 1;
+  const all = feats.map(f => f.properties);
+  const rows = all.filter(p => ok(p[cur])).sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur])
+    .concat(all.filter(p => !ok(p[cur])));
+  const max = Math.max(...rows.filter(p => ok(p[cur])).map(p => s.band ? p[s.band[1]] : p[cur])) || 1;
   const cityLine = `<div class="note" style="margin:4px 0 6px">Ranked from least to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
   document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
-    const w = 100 * p[cur] / max;
+    const v = ok(p[cur]) ? p[cur] : 0;
     const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";
     return `<div class="bar${p.quartiere_id === selected ? " sel" : ""}" data-id="${p.quartiere_id}" title="${p.quartiere_name}">
       <span class="name">${p.quartiere_name}</span>
-      <div class="track"><div class="fill" style="width:${Math.max(w, p[cur] > 0 ? 0.6 : 0)}%"></div>${band}</div>
-      <span class="val">${s.fmt(p[cur])}</span></div>`;
+      <div class="track"><div class="fill" style="width:${Math.max(100 * v / max, v > 0 ? 0.6 : 0)}%"></div>${band}</div>
+      <span class="val">${ok(p[cur]) ? s.fmt(p[cur]) : "no data"}</span></div>`;
   }).join("");
   document.querySelectorAll(".bar").forEach(b => {
     b.onclick = () => select(b.dataset.id);
@@ -250,34 +298,40 @@ function bars() {
   });
 }
 
+let sortKey = null, desc = true;
 function table() {
-  const cols = [["quartiere_name", "Quartiere", v => v], ["pop_total", "Residents", v => num(v)],
-    ["low_access", "Low access", pct], ["low_access_p05", "range low", pct], ["low_access_p95", "range high", pct],
-    ["low_access_osm_only", "OSM only", pct], ["dist_fresh_m", "Walk (m)", v => num(v)],
-    ["fresh_per_1000", "Shops / 1,000", v => num(v, 2)], ["share_65_plus", "65+", pct],
-    ["share_low_edu", "Low education", pct]];
-  let sortKey = "low_access", desc = true;
+  const cols = [["quartiere_name", "Quartiere", v => v]].concat(THEMES[theme].table);
   const t = document.getElementById("tbl");
-  function draw() {
-    const rows = feats.map(f => f.properties).slice().sort((a, b) => {
-      const x = a[sortKey], y = b[sortKey];
-      return (typeof x === "string" ? x.localeCompare(y) : x - y) * (desc ? -1 : 1);
-    });
-    rows.push(Object.assign({quartiere_name: "Palermo (city)"}, city));
-    t.innerHTML = "<thead><tr>" + cols.map(c => `<th data-k="${c[0]}">${c[1]}</th>`).join("") +
-      "</tr></thead><tbody>" + rows.map(r => "<tr>" + cols.map(c => `<td>${c[2](r[c[0]])}</td>`).join("") + "</tr>").join("") + "</tbody>";
-    t.querySelectorAll("th").forEach(th => th.onclick = () => {
-      desc = sortKey === th.dataset.k ? !desc : true; sortKey = th.dataset.k; draw(); });
-  }
-  draw();
+  const key = sortKey || THEMES[theme].inds[0];
+  const val = x => ok(x) ? x : -Infinity;
+  const rows = feats.map(f => f.properties).slice().sort((a, b) => {
+    const x = a[key], y = b[key];
+    return (typeof x === "string" ? x.localeCompare(y) : val(x) - val(y)) * (desc ? -1 : 1);
+  });
+  rows.push(Object.assign({}, city, {quartiere_name: "Palermo (city)"}));
+  t.innerHTML = "<thead><tr>" + cols.map(c => `<th data-k="${c[0]}">${c[1]}</th>`).join("") +
+    "</tr></thead><tbody>" + rows.map(r => "<tr>" + cols.map(c => `<td>${ok(r[c[0]]) ? c[2](r[c[0]]) : "n/a"}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  t.querySelectorAll("th").forEach(th => th.onclick = () => {
+    desc = sortKey === th.dataset.k ? !desc : true; sortKey = th.dataset.k; table(); });
 }
 
 function redraw() { layer.setStyle(style); legend(); bars(); }
+function drawTheme() {
+  const T = THEMES[theme];
+  document.getElementById("kpis").innerHTML = T.kpis(city)
+    .map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+  sel.innerHTML = T.inds.map(k => `<option value="${k}">${IND[k].label}</option>`).join("");
+  sel.value = cur; sortKey = null;
+  const lim = Array.isArray(meta.limits) ? meta.limits : (meta.limits || {})[theme] || [];
+  document.getElementById("limits").innerHTML = lim.map(x => `<li>${x}</li>`).join("");
+  document.getElementById("detail").innerHTML = '<p class="note">Hover or click a quartiere on the map or in the list.</p>';
+  if (selected) show(byId(selected));
+  redraw(); table();
+}
 
-document.getElementById("limits").innerHTML = (meta.limits || []).map(x => `<li>${x}</li>`).join("");
 document.getElementById("foot").innerHTML = (meta.sources || []).join(" &middot; ") +
   `<br>Built ${meta.date} from the repository's scripts.` + (meta.synthetic_demo ? " <b>SYNTHETIC DEMO DATA, not Palermo.</b>" : "");
-legend(); bars(); table();
+drawTabs(); drawTheme();
 </script>
 </body>
 </html>

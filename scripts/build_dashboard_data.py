@@ -6,7 +6,7 @@
 
 Inputs: the walking network, OSM outlets, sections_access.gpkg (run_accessibility.py),
 Overture food places and the filled check sheet (compare_overture_osm.py).
-Outputs in data/processed/dashboard/: quartieri.geojson, quartieri_fresh.csv, meta.json.
+Outputs in data/processed/dashboard/: quartieri.geojson, quartieri.csv, meta.json.
 Then: python scripts/build_dashboard.py
 """
 
@@ -23,8 +23,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
 
-from pfpl import access, dashboard, overture, synthetic  # noqa: E402
+from pfpl import access, dashboard, overture, schools, synthetic  # noqa: E402
 
 PROC = ROOT / "data" / "processed"
 OSM = ROOT / "data" / "raw" / "osm"
@@ -73,6 +74,11 @@ def main() -> int:
     ap.add_argument("--graph", type=Path, default=OSM / "palermo_walk_network.graphml")
     ap.add_argument("--sections", type=Path, default=PROC / "access" / "sections_access.gpkg")
     ap.add_argument("--osm", type=Path, default=OSM / "palermo_food_retail_osm.gpkg")
+    ap.add_argument("--mim", type=Path, default=ROOT / "data" / "raw" / "mim")
+    ap.add_argument("--schools", type=Path,
+                    default=PROC / "schools" / "schools_geocoded.csv",
+                    help="from scripts/geocode_schools.py; the canteen theme is skipped "
+                         "if missing")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
@@ -107,7 +113,26 @@ def main() -> int:
     table.insert(1, "quartiere_name",
                  table["quartiere_id"].map(names).fillna("Palermo" if not a.demo else "City"))
 
-    table.to_csv(out / "quartieri_fresh.csv", index=False, float_format="%.4f")
+    themes, canteen_meta = ["fresh"], None
+    if not a.demo and a.schools.exists():
+        geo = pd.read_csv(a.schools, dtype={"codice_scuola": str})
+        pts = schools.locate(schools.school_table(a.mim), geo)
+        table = table.merge(schools.by_quartiere(pts, polys, dashboard.CITY_ID),
+                            on="quartiere_id", how="left")
+        prim = pts[pts["level"] == "primaria"]
+        canteen_meta = {
+            "year": "2024/25", "n_schools": int(len(pts)),
+            "precision": pts["precision"].value_counts().to_dict(),
+            "pupils_primary": int(prim["pupils_primary"].sum()),
+            "pupils_primary_located": int(prim.loc[prim["precision"] != "none",
+                                                   "pupils_primary"].sum()),
+            "pupils_primary_canteen_unknown": int(prim.loc[prim["canteen_space"].isna(),
+                                                           "pupils_primary"].sum()),
+        }
+        themes.append("canteens")
+        print(f"canteens: {len(pts)} schools, located {canteen_meta['precision']}")
+
+    table.to_csv(out / "quartieri.csv", index=False, float_format="%.4f")
     gj = dashboard.to_geojson(polys, table[table.quartiere_id != dashboard.CITY_ID])
     (out / "quartieri.geojson").write_text(json.dumps(gj, ensure_ascii=False),
                                            encoding="utf-8")
@@ -117,6 +142,7 @@ def main() -> int:
         "precision_median": round(precision, 3),
         "low_access_m": acfg.low_access_m, "min_population": acfg.min_population,
         "n_fresh_osm": int(len(fresh_osm)), "n_fresh_overture_only": int(len(only)),
+        "themes": themes, "canteens": canteen_meta,
         "method": "Low access = section mean walking distance to the nearest healthy/fresh "
                   f"outlet above {acfg.low_access_m:.0f} m (sections with at least "
                   f"{acfg.min_population} residents), share of all residents. Central "

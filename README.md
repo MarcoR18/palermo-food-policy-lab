@@ -55,6 +55,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
 │   ├── download_school_data.py     # MIM open data on state schools, Palermo rows
+│   ├── geocode_schools.py          # school addresses -> points (Nominatim)
 │   ├── build_dashboard_data.py     # quartiere tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
@@ -127,6 +128,8 @@ and `opening_hours`, a first proxy of mapping completeness.
 ### Dashboard (quartieri)
 
 ```bash
+python scripts/download_school_data.py    # MIM open data on state schools (Palermo rows)
+python scripts/geocode_schools.py         # school addresses -> points (Nominatim, ~5 min)
 python scripts/build_dashboard_data.py    # tables per quartiere (needs the access + Overture steps)
 python scripts/build_dashboard.py         # -> site/index.html, published on GitHub Pages
 python -m http.server -d site             # preview at http://localhost:8000
@@ -136,7 +139,9 @@ Quartieri are the 25 ISTAT sub-municipal areas (`COM_ASC2`); census sections nes
 exactly. Fresh-food access per quartiere is reported as a range: OSM only (upper bound),
 OSM plus Overture-only places kept with the precision measured in the manual check
 (central value and 5th–95th percentile), OSM plus all Overture-only places (lower bound).
-Settings: [`config/quartieri.yaml`](config/quartieri.yaml).
+School canteens per quartiere (state primary schools, MIM 2024/25): share of pupils in
+tempo pieno (lunch at school) and share in schools with a canteen room. Settings:
+[`config/quartieri.yaml`](config/quartieri.yaml).
 
 ### OSM completeness audit
 
