@@ -1,0 +1,96 @@
+#!/usr/bin/env python
+"""Render the dashboard page from the tables of build_dashboard_data.py.
+
+    python scripts/build_dashboard.py          # -> site/index.html (published on GitHub Pages)
+    python scripts/build_dashboard.py --demo   # -> data/processed/dashboard_demo/index.html
+
+Only aggregate quartiere figures are embedded in the page. Open it through a local server
+(python -m http.server -d site) so the map tiles load; double-clicking shows no basemap.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import pandas as pd  # noqa: E402
+
+from pfpl import dashboard  # noqa: E402
+
+PROC = ROOT / "data" / "processed"
+TEMPLATE = ROOT / "src" / "pfpl" / "templates" / "dashboard.html"
+
+SOURCES = [
+    "Shops: &copy; OpenStreetMap contributors (ODbL) and Overture Maps Foundation places "
+    "(CDLA Permissive 2.0), aggregated per quartiere",
+    "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
+    "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
+]
+
+
+def limits(meta: dict, check: dict | None) -> list[str]:
+    out = []
+    if check:
+        r = check["reliability"]["by_band"]["all"]
+        comp = check["osm_completeness_upper_bound"]["healthy_fresh"]["recall_upper_bound"]
+        out += [
+            f"OpenStreetMap contains at most about {100 * comp:.0f}% of the fresh-food shops, "
+            "so OSM alone overstates low access. Overture Maps fills part of the gap.",
+            f"Places found only in Overture were checked by hand ({r['n']} places in "
+            f"{check['sections_done']} sampled census sections): "
+            f"{100 * r['share_real_food_shop']:.0f}% "
+            f"were real, open food shops (95% interval {100 * r['ci'][0]:.0f}-"
+            f"{100 * r['ci'][1]:.0f}%). Each one is therefore kept at random with that "
+            f"probability, {meta['draws']} times; the range shown is the spread of those runs.",
+            "The check was done by one person on web maps; Google Maps was used only as a "
+            "private, manual reference, and only aggregate counts are published.",
+        ]
+    out += [
+        f"Low access means an average walk of more than {meta['low_access_m'] / 1000:g} km on the "
+        "street network to the nearest supermarket, greengrocer, butcher, fishmonger or "
+        f"market. Census sections with fewer than {meta['min_population']} residents are "
+        "not classified. Prices, opening hours, cars and delivery are not considered.",
+        "A quartiere figure is an average: small pockets of low access inside a well-served "
+        "quartiere do not show here. Population: census 2021.",
+    ]
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--demo", action="store_true")
+    ap.add_argument("--dir", type=Path)
+    ap.add_argument("--out", type=Path)
+    ap.add_argument("--check-results", type=Path,
+                    default=PROC / "overture_compare" / "overture_check_results.json")
+    a = ap.parse_args()
+    d = a.dir or PROC / ("dashboard_demo" if a.demo else "dashboard")
+    out = a.out or (d / "index.html" if a.demo else ROOT / "site" / "index.html")
+    for f in ("quartieri.geojson", "quartieri_fresh.csv", "meta.json"):
+        if not (d / f).exists():
+            sys.exit(f"missing {d / f}; run scripts/build_dashboard_data.py first")
+
+    gj = json.loads((d / "quartieri.geojson").read_text(encoding="utf-8"))
+    table = pd.read_csv(d / "quartieri_fresh.csv", dtype={"quartiere_id": str})
+    city = table.set_index("quartiere_id").loc[dashboard.CITY_ID].to_dict()
+    meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    check = None
+    if not a.demo and a.check_results.exists():
+        check = json.loads(a.check_results.read_text(encoding="utf-8"))
+    meta["limits"] = limits(meta, check)
+    meta["sources"] = SOURCES
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(dashboard.render_html(gj, city, meta, TEMPLATE), encoding="utf-8")
+    print(f"dashboard written to {out} ({out.stat().st_size / 1024:.0f} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

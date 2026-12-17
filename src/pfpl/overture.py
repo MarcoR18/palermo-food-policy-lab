@@ -701,33 +701,46 @@ def read_check_sheet(path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame, list
 # --------------------------------------------------------------------------- #
 # Low-access sensitivity with the real Overture-only positions
 # --------------------------------------------------------------------------- #
-def low_access_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
-                          extra: gpd.GeoDataFrame, acfg, masks: dict[str, np.ndarray],
-                          id_col: str = "zone_id") -> pd.DataFrame:
-    """Low-access population share when the Overture-only healthy/fresh places selected
-    by each boolean mask in ``masks`` are added to the OSM outlets."""
+def section_distances_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
+                                 extra: gpd.GeoDataFrame, acfg, masks: dict[str, np.ndarray],
+                                 id_col: str = "zone_id") -> pd.DataFrame:
+    """Population-weighted mean walking distance (m, censored at the cutoff) to the
+    nearest healthy/fresh outlet per section, one column per scenario: the OSM outlets
+    plus the Overture-only places selected by each boolean mask in ``masks``."""
     from pfpl import access
 
     H = access.simple_walk_graph(G)
     nodes = access.nodes_gdf(H, crs=acfg.crs_metric)
     s = sec.to_crs(acfg.crs_metric)
     origins = access.build_origins(s, nodes, acfg.origin_method, id_col)
-    pop = s.set_index(id_col)["pop_total"].fillna(0)
-    ok = pop >= acfg.min_population
-    total = float(pop.sum())
     rule = acfg.targets[acfg.desert_target]
     src = access.select_outlets(osm.to_crs(acfg.crs_metric), rule)
     src = src.join(access.snap(src.geometry, nodes))[["node", "snap_m"]]
     ex = extra.to_crs(acfg.crs_metric)
     ex = ex.join(access.snap(ex.geometry, nodes))[["node", "snap_m"]]
-    rows = []
+    cols = {}
     for name, m in masks.items():
         add = ex[np.asarray(m, bool)]
         dist = access.nearest_distance(H, pd.concat([src, add], ignore_index=True),
                                        acfg.cutoff_m)
         d = (origins["node"].map(dist).astype(float) + origins["snap_m"]).fillna(acfg.cutoff_m)
-        sd = (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
-        low = (sd > acfg.low_access_m).to_numpy() & ok.reindex(sd.index).fillna(False).to_numpy()
-        rows.append({"scenario": name, "n_added": int(len(add)),
-                     "share_pop_low_access": float(pop.reindex(sd.index)[low].sum() / total)})
+        cols[name] = (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
+    return pd.DataFrame(cols)
+
+
+def low_access_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
+                          extra: gpd.GeoDataFrame, acfg, masks: dict[str, np.ndarray],
+                          id_col: str = "zone_id") -> pd.DataFrame:
+    """Low-access population share when the Overture-only healthy/fresh places selected
+    by each boolean mask in ``masks`` are added to the OSM outlets."""
+    sd = section_distances_with_extra(G, sec, osm, extra, acfg, masks, id_col)
+    pop = sec.set_index(id_col)["pop_total"].fillna(0)
+    ok = (pop >= acfg.min_population).reindex(sd.index).fillna(False).to_numpy()
+    total = float(pop.sum())
+    p = pop.reindex(sd.index)
+    rows = []
+    for name, m in masks.items():
+        low = (sd[name] > acfg.low_access_m).to_numpy() & ok
+        rows.append({"scenario": name, "n_added": int(np.asarray(m, bool).sum()),
+                     "share_pop_low_access": float(p[low].sum() / total)})
     return pd.DataFrame(rows)
