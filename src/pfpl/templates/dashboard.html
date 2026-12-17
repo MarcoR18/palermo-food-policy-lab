@@ -160,11 +160,24 @@ const IND = {
     classes: ["40% or more", "25-40%", "10-25%", "1-10%", "< 1%"],
     note: "A canteen room in at least one of the school's buildings, as declared to the Ministry. Grey = no data."
   },
-  n_food_aid_points: {
-    label: "Known food-aid points",
-    fmt: v => num(v), breaks: [], worseHigh: false, neutral: true, classes: [],
-    rankLabel: "Known points per quartiere (the list is incomplete: zero means none known, not none there).",
-    note: "Canteens, breakfasts and food parcels named with an address in a public document. Click a circle for its source. Quartieri are not coloured: the list is too short to rank them."
+  share_far_aid: {
+    label: "Residents more than 1 km from a food-aid point",
+    fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
+    classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
+    band: ["share_far_aid", "share_far_aid_strict"],
+    note: "Average walk above 1 km on the street network to the nearest site that distributes EU food aid or other listed point. Line = up to the value without the sites placed only on long streets. Dots = the sites; click one for its source."
+  },
+  dist_aid_m: {
+    label: "Average walk to the nearest food-aid point",
+    fmt: v => num(v) + " m", breaks: [250, 400, 550, 700], worseHigh: true,
+    classes: ["< 250 m", "250-400 m", "400-550 m", "550-700 m", "700 m or more"],
+    note: "Population-weighted walking distance on the street network."
+  },
+  aid_per_10k: {
+    label: "Food-aid points per 10,000 residents",
+    fmt: v => num(v, 1), breaks: [5, 3.5, 2, 1], worseHigh: false,
+    classes: ["5 or more", "3.5-5", "2-3.5", "1-2", "< 1"],
+    note: "Listed sites per 10,000 residents (census 2021). It counts sites, not people helped or food handed out."
   }
 };
 const rampOf = s => (s.ramp || [0, 1, 2, 3, 4]).map(i => RAMP[i]);
@@ -208,20 +221,27 @@ const THEMES = {
       ["n_infanzia_schools", "Pre-primary schools", v => num(v)], ["share_infanzia_canteen_space", "Pre-primary canteen", pct]]
   },
   aid: {
-    tab: "Food aid points", inds: ["n_food_aid_points"], markers: true,
+    tab: "Food aid points", inds: ["share_far_aid", "dist_aid_m", "aid_per_10k"], markers: true,
     kpis: c => {
       const f = meta.food_aid || {};
-      return [[num(c.n_food_aid_points), "food-aid points named with an address in public documents"],
-        [`${num(f.n_quartieri_with_point)} of 25`, "quartieri have at least one known point"],
-        ["0", "food banks or soup kitchens tagged in OpenStreetMap for Palermo"],
-        ["113", "aid centres reported by the diocesan Caritas (2023-24), addresses not published"]];
+      return [[num(f.n_parcels_listed), "sites distributing EU food aid in the Ministry of Labour list (February 2024)"],
+        [pct(c.share_far_aid), `of residents live more than 1 km on foot from the nearest food-aid point (up to ${pct(c.share_far_aid_strict)} without the less precise sites)`],
+        [num(c.dist_aid_m) + " m", "average walk to the nearest food-aid point"],
+        [num(f.n_meals), "canteens and other services named in other public documents (hand list)"]];
     },
     detail: p => {
-      const pts = ((meta.food_aid || {}).points || []).filter(x => x.quartiere_id === p.quartiere_id);
-      return [["Known food-aid points", num(p.n_food_aid_points)]].concat(
+      const pts = ((meta.food_aid || {}).points || []).filter(x => x.quartiere_id === p.quartiere_id && x.kind === "meals");
+      return [["Residents more than 1 km away", `${pct(p.share_far_aid)} (up to ${pct(p.share_far_aid_strict)})`],
+        ["Average walk to the nearest point", `${num(p.dist_aid_m)} m (up to ${num(p.dist_aid_strict_m)} m)`],
+        ["EU food-aid distribution sites", num(p.n_aid_parcels)],
+        ["Other listed points (canteens etc.)", num(p.n_aid_meals)],
+        ["Points per 10,000 residents", num(p.aid_per_10k, 1)]].concat(
         pts.map(x => [x.service, `${x.name}, ${x.address}`]));
     },
-    table: [["pop_total", "Residents", v => num(v)], ["n_food_aid_points", "Known points", v => num(v)]]
+    table: [["pop_total", "Residents", v => num(v)], ["share_far_aid", "Beyond 1 km", pct],
+      ["share_far_aid_strict", "up to", pct],
+      ["dist_aid_m", "Walk (m)", v => num(v)], ["n_aid_parcels", "EU aid sites", v => num(v)],
+      ["n_aid_meals", "Other points", v => num(v)], ["aid_per_10k", "Per 10,000", v => num(v, 1)]]
   }
 };
 const PLANNED = ["City level, 6 MUFPP areas"];
@@ -240,7 +260,7 @@ function cls(key, v) {
   else { while (i < s.breaks.length && v < s.breaks[i]) i++; }
   return i;
 }
-const color = (key, v) => { if (IND[key].neutral) return dark ? "#2a2a2a" : "#e9e9e9"; const c = cls(key, v); return c < 0 ? (dark ? "#383838" : "#efefef") : rampOf(IND[key])[c]; };
+const color = (key, v) => { const c = cls(key, v); return c < 0 ? (dark ? "#383838" : "#efefef") : rampOf(IND[key])[c]; };
 
 // tabs
 const tabs = document.getElementById("tabs");
@@ -276,11 +296,15 @@ map.fitBounds(layer.getBounds(), {padding: [10, 10]});
 // food-aid points: shown only on their tab
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const LOC = {overture_same_address: "same address in Overture Maps",
+             nominatim_house: "house number (Nominatim)",
              nominatim_street: "street only (Nominatim): position approximate"};
+const INK = dark ? "#f0f0f0" : "#191919", RING = dark ? "#121212" : "#ffffff";
 const points = L.layerGroup((((meta.food_aid || {}).points) || []).map(x =>
-  L.circleMarker([x.lat, x.lon], {radius: 7, weight: 2, color: dark ? "#121212" : "#ffffff",
-                                  fillColor: dark ? "#f0f0f0" : "#191919", fillOpacity: 1})
-   .bindPopup(`<b>${esc(x.name)}</b><br>${esc(x.service)}, ${esc(x.schedule)}<br>${esc(x.address)}` +
+  L.circleMarker([x.lat, x.lon], x.kind === "meals"
+      ? {radius: 7, weight: 2.5, color: INK, fillColor: RING, fillOpacity: 1}
+      : {radius: 4, weight: 1, color: RING, fillColor: INK, fillOpacity: 0.9})
+   .bindPopup(`<b>${esc(x.name)}</b>` + (x.operator ? `<br><span class="note">via ${esc(x.operator)}</span>` : "") +
+     `<br>${esc(x.service)}${x.schedule ? ", " + esc(x.schedule) : ""}<br>${esc(x.address)}` +
      `<br><span class="note">Location: ${esc(LOC[x.location_method] || x.location_method)}</span>` +
      `<br>Source: ${(x.source_url || []).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">document ${i + 1}</a>`).join(", ")}` +
      (x.source_note ? `<br><span class="note">${esc(x.source_note)}</span>` : ""))));
@@ -309,8 +333,9 @@ function legend() {
   const s = IND[cur];
   document.getElementById("legend").innerHTML = s.classes.map((c, i) =>
     `<span class="item"><span class="sw" style="background:${rampOf(s)[i]}"></span>${c}</span>`).join("") +
-    (THEMES[theme].markers ? `<span class="item"><span class="sw" style="background:${dark ? "#f0f0f0" : "#191919"};width:12px;border-radius:50%"></span>food-aid point</span>` : "") +
-    (s.neutral ? "" : `<span class="item"><span class="sw" style="background:${dark ? "#383838" : "#efefef"}"></span>no data</span>`);
+    (THEMES[theme].markers ? `<span class="item"><span class="sw" style="background:${INK};width:8px;height:8px;border-radius:50%"></span>EU food-aid site</span>` +
+      `<span class="item"><span class="sw" style="background:${RING};border:2.5px solid ${INK};width:14px;height:14px;border-radius:50%"></span>canteen or other listed point</span>` : "") +
+    `<span class="item"><span class="sw" style="background:${dark ? "#383838" : "#efefef"}"></span>no data</span>`;
   document.getElementById("ind-note").textContent = s.note;
 }
 
@@ -320,7 +345,7 @@ function bars() {
   const rows = all.filter(p => ok(p[cur])).sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur])
     .concat(all.filter(p => !ok(p[cur])));
   const max = Math.max(...rows.filter(p => ok(p[cur])).map(p => s.band ? p[s.band[1]] : p[cur])) || 1;
-  const cityLine = `<div class="note" style="margin:4px 0 6px">${s.rankLabel || "Ranked from least to best covered."} Palermo: ${s.fmt(city[cur])}</div>`;
+  const cityLine = `<div class="note" style="margin:4px 0 6px">Ranked from least to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
   document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
     const v = ok(p[cur]) ? p[cur] : 0;
     const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";

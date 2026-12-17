@@ -39,3 +39,8 @@ fresh_food:
   overture_filter: "none"     # a filter name from config/overture.yaml
   draws: 40
   seed: 7
+
+food_aid:
+  # sites located only at street level on a longer street are left out of distances
+  # and quartiere counts (their position could be off by more than we measure)
+  max_street_m: 1000

@@ -31,8 +31,9 @@ SOURCES = [
     "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
     "Schools: Ministero dell'Istruzione e del Merito open data (IODL 2.0), located with "
     "Nominatim / &copy; OpenStreetMap contributors",
-    "Food-aid points: public documents listed per point (UniPa FAMI brochure; Caritas "
-    "diocesana Palermo, Report 23-24)",
+    "Food-aid points: Ministero del Lavoro e delle Politiche Sociali, list of FEAD partner "
+    "organisations (February 2024), and public documents listed per point; located with "
+    "Nominatim / &copy; OpenStreetMap contributors",
     "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
 ]
 
@@ -57,23 +58,27 @@ def canteen_limits(c: dict) -> list[str]:
     ]
 
 
-def aid_limits(f: dict) -> list[str]:
-    street = f["location_method"].get("nominatim_street", 0)
+def aid_limits(f: dict, meta: dict) -> list[str]:
+    prec = f["parcels_precision"]
     return [
-        f"These are the {f['n_points']} food-aid points that a public document names with an "
-        "address; each point links to its source. It is a floor, not a census: the diocesan "
-        "Caritas reports 113 aid centres and 72 parishes distributing EU food aid (Report "
-        "23-24, pp. 6-7), and does not publish their addresses.",
+        f"Main source: the Ministry of Labour list of partner organisations that hand out EU "
+        f"food aid (FEAD, now FSE+), update of February 2024: {f['n_parcels_listed']} "
+        "operating sites in the Comune di Palermo. It lists sites, not opening days, people "
+        "helped or amounts; a site may serve only families referred to it.",
+        f"Canteens, breakfasts and a food bank named in other public documents are added "
+        f"({f['n_meals']} points: an undated University of Palermo brochure and the Caritas "
+        "report 2023-24). Most also appear in the Ministry list.",
+        f"Sites were placed from their address with Nominatim: {prec.get('nominatim_house', 0)} "
+        f"at house-number level, {prec.get('nominatim_street', 0)} at street level (a point "
+        f"on the right street); {f['n_parcels_not_found']} addresses were not found and are "
+        f"left out. {f['n_parcels_long_street']} sites sit only at street level on a street "
+        f"longer than {f['max_street_m'] / 1000:g} km, where the point can be far from the "
+        "door: the range shown recomputes the distances without them.",
         "OpenStreetMap has no food bank or soup kitchen tagged in Palermo (query of "
-        "17 December 2026), and no open dataset of food-aid points exists.",
-        "The main list is an undated University of Palermo brochure (FAMI 2014-2020 "
-        "project, it still mentions Covid-19 food vouchers): times and services may have "
-        "changed. Only the Caritas canteen is confirmed for 2024.",
-        f"Points were placed at the same address in Overture Maps or, for {street} of them, "
-        "at the middle of the street with Nominatim: the position can be off by a few "
-        "hundred metres.",
-        "With so few points, a walking distance per quartiere would describe the list more "
-        "than the city, so the map shows the points and a count only.",
+        "17 December 2026); the diocesan Caritas counts 113 aid centres without publishing "
+        "addresses. The map is therefore what public lists show, not every place that helps.",
+        f"More than {meta['low_access_m'] / 1000:g} km means an average walk above that "
+        "distance on the street network, the same rule as for fresh food.",
     ]
 
 
@@ -131,7 +136,7 @@ def main() -> int:
     if meta.get("canteens"):
         meta["limits"]["canteens"] = canteen_limits(meta["canteens"])
     if meta.get("food_aid"):
-        meta["limits"]["aid"] = aid_limits(meta["food_aid"])
+        meta["limits"]["aid"] = aid_limits(meta["food_aid"], meta)
     meta["sources"] = SOURCES
 
     out.parent.mkdir(parents=True, exist_ok=True)

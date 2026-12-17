@@ -88,13 +88,15 @@ def test_demo_end_to_end(tmp_path):
     assert '"synthetic_demo":true' in (tmp_path / "i.html").read_text(encoding="utf-8")
 
 
-def test_food_aid_list_is_complete_and_inside_palermo():
+def test_food_aid_lists_are_complete_and_inside_palermo():
     from pfpl import food_aid
 
-    pts = food_aid.load_points(ROOT / "config" / "food_aid_points.csv")
-    assert pts["point_id"].is_unique
-    assert pts["source_url"].str.startswith("https://").all()
-    assert pts["lat"].between(38.04, 38.25).all() and pts["lon"].between(13.22, 13.45).all()
+    for name in ("food_aid_points.csv", "food_aid_opt_palermo.csv"):
+        pts = food_aid.load_points(ROOT / "config" / name, drop_unlocated=True)
+        assert pts["point_id"].is_unique
+        assert pts["source_url"].str.startswith("https://").all()
+        assert pts["lat"].between(38.04, 38.25).all()
+        assert pts["lon"].between(13.22, 13.45).all()
 
 
 def test_food_aid_rejects_rows_without_source(tmp_path):
@@ -117,3 +119,32 @@ def test_food_aid_counts_per_quartiere():
     pts = food_aid.assign_quartiere(pts, polys)
     t = food_aid.by_quartiere(pts, polys, "city").set_index("quartiere_id")["n_food_aid_points"]
     assert t.to_dict() == {"A": 2, "B": 0, "city": 3}
+
+
+def test_food_aid_address_cleaning():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gfa", ROOT / "scripts" / "geocode_food_aid.py")
+    gfa = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gfa)
+    assert gfa.clean("Via Ammiraglio Rizzo,68") == ("Via Ammiraglio Rizzo", "68")
+    assert gfa.clean("p.zza Kalsa, 31") == ("Piazza Kalsa", "31")
+    assert gfa.clean("via Girolamo Scaccia, 13/A") == ("via Girolamo Scaccia", "13")
+    assert gfa.clean("via sant'Oliva 3 C/O PARROCCHIA SAN FRANCESCO DI PAOLA") == (
+        "via sant'Oliva", "3")
+    assert gfa.clean("Via Consolare, snc") == ("Via Consolare", "")
+    assert gfa.clean("Via Brancaccio n.210") == ("Via Brancaccio", "210")
+
+
+def test_food_aid_distance_by_quartiere():
+    from pfpl import food_aid
+
+    sec = pd.DataFrame({"zone_id": ["s1", "s2", "s3"], "Q": ["A", "A", "B"],
+                        "pop_total": [100, 300, 50]})
+    dist = pd.Series({"s1": 1500.0, "s2": 200.0, "s3": 900.0})
+    t = food_aid.distance_by_quartiere(sec, dist, "Q", 1000, 20, "city").set_index(
+        "quartiere_id")
+    assert t.loc["A", "share_far_aid"] == pytest.approx(0.25)
+    assert t.loc["A", "dist_aid_m"] == pytest.approx((1500 * 100 + 200 * 300) / 400)
+    assert t.loc["B", "share_far_aid"] == 0
+    assert t.loc["city", "share_far_aid"] == pytest.approx(100 / 450)
