@@ -50,6 +50,23 @@ indicator fits. The quote's presence on the page is left to the code, so the PDF
 in case of doubt (about 30 s per row instead of 1-2 min). `python scripts/mufpp_extraction.py score <xlsx>` gives the share of each verdict per city
 and per document: this correction rate is the reliability figure published with the matrix.
 
+## Pilot result (MI_002 + MI_003, reviewed by the author 2026-12-17)
+
+| | rows | corretta | da correggere | da eliminare |
+|---|---|---|---|---|
+| all | 52 | 41 (79%) | 7 (13%) | 4 (8%) |
+| confidence high | 25 | 23 | 2 | 0 |
+| confidence medium | 21 | 18 | 3 | 0 |
+| confidence low | 6 | 0 | 2 | 4 |
+
+Corrections: 4 wrong indicators, 2 quotes cut before the words that tie them to the indicator,
+1 measure saying more than its quote. Every `low` row was corrected or removed, so `low` rows
+are worth flagging to the reviewer first. Rules fixed during the review: a measure acting on a
+quantitative indicator (people, households, kg) counts even without the figure; a wrong
+indicator is `da correggere`, not `da eliminare`; wording slips in `measure` are noted but do not
+count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extraction_v0.3.csv`
+(48 rows after corrections, 25 indicators).
+
 ## Limits
 
 * Coverage differs by city (Milano 10 documents, Bari 7 listed, Roma 6, Torino 4); more pages give more
