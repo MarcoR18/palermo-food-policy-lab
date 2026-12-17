@@ -84,6 +84,8 @@ def main() -> int:
         w = csv.writer(buf)
         w.writerow(header)
         for row in csv.reader(lines, delimiter=delim):
+            if len(row) < len(header):      # blank or truncated line
+                continue
             n_all += 1
             if ccols:
                 keep = any(row[i].strip().upper() in CITY_VALUES for i in ccols if i < len(row))
