@@ -54,6 +54,8 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── download_walk_network.py    # osmnx pedestrian graph (boundary + 1.5 km buffer)
 │   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
+│   ├── build_dashboard_data.py     # quartiere tables for the dashboard
+│   ├── build_dashboard.py          # renders site/index.html from those tables
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
 │   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
 │   ├── osm_audit_results.py        # completeness (recall, CI) and low-access sensitivity
@@ -69,6 +71,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── build_mufpp_matrix.py       # 4 cities x 44 MUFPP indicators, with citations
 │   ├── mufpp_extraction.py         # OCR, quote checks, review sheet, correction rate
 │   └── validate.py                 # validates eval set and population table
+├── site/                           # the published dashboard (GitHub Pages)
 ├── src/pfpl/                       # reusable package code
 └── tests/                          # offline tests (Overpass mocked)
 ```
@@ -119,6 +122,20 @@ Method, metrics and limits: [`docs/accessibility_method.md`](docs/accessibility_
 
 The OSM metadata file reports counts per category and the share of features with `name`
 and `opening_hours`, a first proxy of mapping completeness.
+
+### Dashboard (quartieri)
+
+```bash
+python scripts/build_dashboard_data.py    # tables per quartiere (needs the access + Overture steps)
+python scripts/build_dashboard.py         # -> site/index.html, published on GitHub Pages
+python -m http.server -d site             # preview at http://localhost:8000
+```
+
+Quartieri are the 25 ISTAT sub-municipal areas (`COM_ASC2`); census sections nest in them
+exactly. Fresh-food access per quartiere is reported as a range: OSM only (upper bound),
+OSM plus Overture-only places kept with the precision measured in the manual check
+(central value and 5th–95th percentile), OSM plus all Overture-only places (lower bound).
+Settings: [`config/quartieri.yaml`](config/quartieri.yaml).
 
 ### OSM completeness audit
 

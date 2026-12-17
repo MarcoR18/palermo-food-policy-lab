@@ -1,0 +1,41 @@
+# The 25 quartieri of Palermo as ISTAT sub-municipal areas (census 2021 field COM_ASC2).
+# Census sections nest exactly in them, so no spatial crosswalk is needed.
+# Names: Comune di Palermo, as published by PalermoHub/opendatasicilia (CC BY-SA 4.0,
+# github.com/SiciliaHub/palermohub, bivariata_annucs/dati/geo/quartieri.geojson);
+# the code-name pairing was checked by overlaying those polygons on the sections
+# (every section's representative point falls in the quartiere with the same name).
+zone_field: "COM_ASC2"
+
+quartieri:
+  "82053001": "Tribunali-Castellammare"
+  "82053002": "Palazzo Reale - Monte di Pietà"
+  "82053003": "Oreto - Stazione"
+  "82053004": "Montegrappa - S. Rosalia"
+  "82053005": "Cuba - Calatafimi"
+  "82053006": "Zisa"
+  "82053007": "Noce"
+  "82053008": "Malaspina - Palagonia"
+  "82053009": "Libertà"
+  "82053010": "Politeama"
+  "82053011": "Settecannoli"
+  "82053012": "Brancaccio - Ciaculli"
+  "82053013": "Villagrazia - Falsomiele"
+  "82053014": "Mezzomonreale - Villa Tasca"
+  "82053015": "Altarello"
+  "82053016": "Boccadifalco"
+  "82053017": "Uditore - Passo di Rigano"
+  "82053018": "Borgo Nuovo"
+  "82053019": "Cruillas - S.Giovanni Apostolo"
+  "82053020": "Resuttana - San Lorenzo"
+  "82053021": "Tommaso Natale - Sferracavallo"
+  "82053022": "Partanna Mondello"
+  "82053023": "Pallavicino"
+  "82053024": "Montepellegrino"
+  "82053025": "Arenella - Vergine Maria"
+
+# Fresh-food theme: Overture-only healthy/fresh places are added to OSM with the
+# precision measured in the manual check (docs/overture_compare.md).
+fresh_food:
+  overture_filter: "none"     # a filter name from config/overture.yaml
+  draws: 40
+  seed: 7

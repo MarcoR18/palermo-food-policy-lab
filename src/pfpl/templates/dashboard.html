@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palermo food system: where is the city uncovered?</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg: #ffffff; --surface: #f7f7f7; --text: #191919; --text-2: #666666; --rule: #e2e2e2;
+  --accent: #1b64be; --nodata: #efefef; --sel: #191919;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121212; --surface: #1c1c1c; --text: #f0f0f0; --text-2: #a8a8a8;
+          --rule: #333333; --accent: #6aabf1; --nodata: #383838; --sel: #f0f0f0; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+       background: var(--bg); color: var(--text); }
+header, main, footer { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+header { padding-top: 24px; }
+h1 { font-size: 24px; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 17px; margin: 28px 0 8px; }
+.sub { color: var(--text-2); margin: 0 0 16px; max-width: 70ch; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--rule); }
+nav button { font: inherit; background: none; border: 0; padding: 8px 12px; color: var(--text-2);
+             border-bottom: 2px solid transparent; cursor: pointer; }
+nav button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+nav button:disabled { cursor: default; opacity: .7; }
+nav small { font-size: 11px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
+        margin: 16px 0; }
+.kpi { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+.kpi .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kpi .l { color: var(--text-2); font-size: 13px; }
+.controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+select { font: inherit; padding: 4px 8px; background: var(--bg); color: var(--text);
+         border: 1px solid var(--rule); border-radius: 6px; }
+.grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+#map { height: 560px; border-radius: 8px; background: var(--surface); }
+.legend { display: flex; gap: 2px; margin-top: 8px; font-size: 12px; color: var(--text-2);
+          flex-wrap: wrap; align-items: center; }
+.legend span.sw { display: inline-block; width: 28px; height: 12px; border-radius: 2px; }
+.legend .item { display: flex; gap: 4px; align-items: center; margin-right: 10px; }
+#detail { background: var(--surface); border-radius: 8px; padding: 12px 14px; min-height: 120px; }
+#detail h3 { margin: 0 0 6px; font-size: 16px; }
+#detail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0;
+             font-size: 13px; }
+#detail dt { color: var(--text-2); }
+#detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.bars { margin-top: 12px; }
+.bar { display: grid; grid-template-columns: 190px 1fr 64px; gap: 8px; align-items: center;
+       font-size: 12.5px; padding: 2px 0; cursor: pointer; border-radius: 4px; }
+.bar:hover, .bar.sel { background: var(--surface); }
+.bar.sel .name { font-weight: 650; }
+.bar .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .track { position: relative; height: 12px; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0;
+             background: var(--accent); }
+.bar .band { position: absolute; top: 5px; height: 2px; background: var(--text-2); }
+.bar .val { text-align: right; font-variant-numeric: tabular-nums; }
+.note { color: var(--text-2); font-size: 12.5px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--rule); text-align: right; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-2); font-weight: 600; cursor: pointer; }
+details { margin: 12px 0; }
+summary { cursor: pointer; color: var(--accent); }
+ul.limits li { margin-bottom: 4px; }
+footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
+.tip { font-size: 12.5px; }
+.panel[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Where is Palermo's food system uncovered?</h1>
+  <p class="sub">Quartiere-level indicators from open data, part of the
+    <a href="https://github.com/MarcoR18/palermo-food-policy-lab">Palermo Food Policy Lab</a>.
+    The companion question, what Milano, Torino, Roma and Bari have done on the same themes,
+    is answered by the policy matrix in the repository.</p>
+  <nav>
+    <button class="on">Fresh food access</button>
+    <button disabled>School canteens <small>(in preparation)</small></button>
+    <button disabled>Food aid points <small>(in preparation)</small></button>
+    <button disabled>City level, 6 MUFPP areas <small>(in preparation)</small></button>
+  </nav>
+</header>
+
+<main>
+<section class="panel" id="p-fresh">
+  <div class="kpis" id="kpis"></div>
+
+  <div class="controls">
+    <label for="ind">Indicator</label>
+    <select id="ind"></select>
+    <span class="note" id="ind-note"></span>
+  </div>
+
+  <div class="grid">
+    <div>
+      <div id="map" role="img" aria-label="Map of Palermo quartieri coloured by the selected indicator"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div>
+      <div id="detail"><p class="note">Hover or click a quartiere on the map or in the list.</p></div>
+      <div class="bars" id="bars"></div>
+    </div>
+  </div>
+
+  <details>
+    <summary>Table view (all quartieri)</summary>
+    <div style="overflow-x:auto"><table id="tbl"></table></div>
+  </details>
+
+  <h2>How to read it, and its limits</h2>
+  <ul class="limits" id="limits"></ul>
+</section>
+</main>
+
+<footer id="foot"></footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+const CITY = "city";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+// one-hue blue ramp, darker = worse access; dark mode runs the other way (low recedes)
+const RAMP = dark ? ["#0f4a96", "#2370cd", "#519ced", "#84b9f3", "#cce3fd"]
+                  : ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+const pct = v => v == null || isNaN(v) ? "n/a" : (100 * v).toFixed(1).replace(/\.0$/, "") + "%";
+const num = (v, d = 0) => v == null || isNaN(v) ? "n/a" : v.toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d});
+
+const IND = {
+  low_access: {
+    label: "Residents with low access to fresh food",
+    fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
+    classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
+    band: ["low_access_p05", "low_access_p95"],
+    note: "Average walk above 1 km to the nearest supermarket, greengrocer, butcher/fishmonger or market. Line = 5th-95th percentile band."
+  },
+  dist_fresh_m: {
+    label: "Average walk to the nearest fresh-food shop",
+    fmt: v => num(v) + " m", breaks: [250, 400, 550, 700], worseHigh: true,
+    classes: ["< 250 m", "250-400 m", "400-550 m", "550-700 m", "700 m or more"],
+    note: "Population-weighted walking distance on the street network (median over the draws)."
+  },
+  fresh_per_1000: {
+    label: "Fresh-food shops per 1,000 residents",
+    fmt: v => num(v, 2), breaks: [1.2, 0.9, 0.6, 0.4], worseHigh: false,
+    classes: ["1.2 or more", "0.9-1.2", "0.6-0.9", "0.4-0.6", "< 0.4"],
+    note: "OSM shops plus Overture-only shops weighted by their measured precision. Darker = fewer shops."
+  }
+};
+
+const feats = DATA.geojson.features;
+const city = DATA.city, meta = DATA.meta;
+let cur = "low_access", selected = null;
+
+function cls(key, v) {
+  const s = IND[key];
+  if (v == null || isNaN(v)) return -1;
+  let i = 0;
+  if (s.worseHigh) { while (i < s.breaks.length && v >= s.breaks[i]) i++; }
+  else { while (i < s.breaks.length && v < s.breaks[i]) i++; }
+  return i;
+}
+const color = (key, v) => { const c = cls(key, v); return c < 0 ? "var(--nodata)" : RAMP[c]; };
+
+// KPIs (city)
+document.getElementById("kpis").innerHTML = [
+  [pct(city.low_access), `of residents have low walking access to fresh food (range ${pct(city.low_access_p05)}-${pct(city.low_access_p95)})`],
+  [pct(city.low_access_osm_only), "with OpenStreetMap shops only: an upper bound, OSM misses about half the shops"],
+  [num(city.dist_fresh_m) + " m", "average walk to the nearest fresh-food shop"],
+  [num(city.fresh_per_1000, 2), "fresh-food shops per 1,000 residents"]
+].map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+
+// indicator select
+const sel = document.getElementById("ind");
+sel.innerHTML = Object.entries(IND).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join("");
+sel.onchange = () => { cur = sel.value; redraw(); };
+
+// map
+const map = L.map("map", {scrollWheelZoom: false, zoomSnap: 0.25});
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 17, opacity: dark ? 0.35 : 0.55,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+const layer = L.geoJSON(DATA.geojson, {
+  style: f => style(f),
+  onEachFeature: (f, l) => {
+    l.on({ mouseover: () => { l.setStyle({weight: 2.5}); show(f.properties); },
+           mouseout: () => { layer.resetStyle(l); if (selected) show(byId(selected)); },
+           click: () => select(f.properties.quartiere_id) });
+    l.bindTooltip(() => `<div class="tip"><b>${f.properties.quartiere_name}</b><br>${IND[cur].fmt(f.properties[cur])}</div>`, {sticky: true});
+  }
+}).addTo(map);
+map.fitBounds(layer.getBounds(), {padding: [10, 10]});
+
+function style(f) {
+  const s = f.properties.quartiere_id === selected;
+  return { fillColor: color(cur, f.properties[cur]), fillOpacity: 0.82,
+           color: s ? getComputedStyle(document.body).getPropertyValue("--sel") : (dark ? "#121212" : "#ffffff"),
+           weight: s ? 3 : 1.2 };
+}
+const byId = id => feats.find(f => f.properties.quartiere_id === id).properties;
+
+function show(p) {
+  const r = (a, b) => `<dt>${a}</dt><dd>${b}</dd>`;
+  document.getElementById("detail").innerHTML = `<h3>${p.quartiere_name}</h3><dl>` +
+    r("Residents (census 2021)", num(p.pop_total)) +
+    r("Low access to fresh food", `${pct(p.low_access)} (range ${pct(p.low_access_p05)}-${pct(p.low_access_p95)}; OSM only ${pct(p.low_access_osm_only)})`) +
+    r("Average walk to fresh food", `${num(p.dist_fresh_m)} m (OSM only ${num(p.dist_fresh_osm_only_m)} m)`) +
+    r("Fresh-food shops", `${p.n_fresh_osm} in OSM + ${p.n_fresh_overture_only} only in Overture`) +
+    r("per 1,000 residents", num(p.fresh_per_1000, 2)) +
+    r("Residents aged 65+", pct(p.share_65_plus)) +
+    r("Aged 9+ with at most lower-secondary education", pct(p.share_low_edu)) + `</dl>`;
+}
+function select(id) {
+  selected = selected === id ? null : id;
+  layer.setStyle(style); bars();
+  if (selected) show(byId(selected));
+}
+
+function legend() {
+  const s = IND[cur];
+  document.getElementById("legend").innerHTML = s.classes.map((c, i) =>
+    `<span class="item"><span class="sw" style="background:${RAMP[i]}"></span>${c}</span>`).join("");
+  document.getElementById("ind-note").textContent = s.note;
+}
+
+function bars() {
+  const s = IND[cur];
+  const rows = feats.map(f => f.properties).slice()
+    .sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur]);
+  const max = Math.max(...rows.map(p => s.band ? p[s.band[1]] : p[cur]), s.worseHigh ? 0 : 0) || 1;
+  const cityLine = `<div class="note" style="margin:4px 0 6px">Ranked from least to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
+  document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
+    const w = 100 * p[cur] / max;
+    const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";
+    return `<div class="bar${p.quartiere_id === selected ? " sel" : ""}" data-id="${p.quartiere_id}" title="${p.quartiere_name}">
+      <span class="name">${p.quartiere_name}</span>
+      <div class="track"><div class="fill" style="width:${Math.max(w, p[cur] > 0 ? 0.6 : 0)}%"></div>${band}</div>
+      <span class="val">${s.fmt(p[cur])}</span></div>`;
+  }).join("");
+  document.querySelectorAll(".bar").forEach(b => {
+    b.onclick = () => select(b.dataset.id);
+    b.onmouseenter = () => show(byId(b.dataset.id));
+  });
+}
+
+function table() {
+  const cols = [["quartiere_name", "Quartiere", v => v], ["pop_total", "Residents", v => num(v)],
+    ["low_access", "Low access", pct], ["low_access_p05", "range low", pct], ["low_access_p95", "range high", pct],
+    ["low_access_osm_only", "OSM only", pct], ["dist_fresh_m", "Walk (m)", v => num(v)],
+    ["fresh_per_1000", "Shops / 1,000", v => num(v, 2)], ["share_65_plus", "65+", pct],
+    ["share_low_edu", "Low education", pct]];
+  let sortKey = "low_access", desc = true;
+  const t = document.getElementById("tbl");
+  function draw() {
+    const rows = feats.map(f => f.properties).slice().sort((a, b) => {
+      const x = a[sortKey], y = b[sortKey];
+      return (typeof x === "string" ? x.localeCompare(y) : x - y) * (desc ? -1 : 1);
+    });
+    rows.push(Object.assign({quartiere_name: "Palermo (city)"}, city));
+    t.innerHTML = "<thead><tr>" + cols.map(c => `<th data-k="${c[0]}">${c[1]}</th>`).join("") +
+      "</tr></thead><tbody>" + rows.map(r => "<tr>" + cols.map(c => `<td>${c[2](r[c[0]])}</td>`).join("") + "</tr>").join("") + "</tbody>";
+    t.querySelectorAll("th").forEach(th => th.onclick = () => {
+      desc = sortKey === th.dataset.k ? !desc : true; sortKey = th.dataset.k; draw(); });
+  }
+  draw();
+}
+
+function redraw() { layer.setStyle(style); legend(); bars(); }
+
+document.getElementById("limits").innerHTML = (meta.limits || []).map(x => `<li>${x}</li>`).join("");
+document.getElementById("foot").innerHTML = (meta.sources || []).join(" &middot; ") +
+  `<br>Built ${meta.date} from the repository's scripts.` + (meta.synthetic_demo ? " <b>SYNTHETIC DEMO DATA, not Palermo.</b>" : "");
+legend(); bars(); table();
+</script>
+</body>
+</html>

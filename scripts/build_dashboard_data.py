@@ -1,0 +1,136 @@
+#!/usr/bin/env python
+"""Quartiere tables for the dashboard (theme: walking access to fresh food).
+
+    python scripts/build_dashboard_data.py           # real data, about 15 s per scenario
+    python scripts/build_dashboard_data.py --demo    # synthetic city, offline
+
+Inputs: the walking network, OSM outlets, sections_access.gpkg (run_accessibility.py),
+Overture food places and the filled check sheet (compare_overture_osm.py).
+Outputs in data/processed/dashboard/: quartieri.geojson, quartieri_fresh.csv, meta.json.
+Then: python scripts/build_dashboard.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+import geopandas as gpd  # noqa: E402
+import numpy as np  # noqa: E402
+
+from pfpl import access, dashboard, overture, synthetic  # noqa: E402
+
+PROC = ROOT / "data" / "processed"
+OSM = ROOT / "data" / "raw" / "osm"
+
+
+def load(a, zone_field):
+    if a.demo:
+        s = synthetic.sections()
+        cw = synthetic.crosswalk_exact(s)
+        s[zone_field] = s["zone_id"].map(dict(zip(cw.sez_id, cw.quartiere_id)))
+        ovt = gpd.GeoDataFrame(  # two fresh shops missing from OSM, in the east
+            {"matched": [False, False], "healthy_fresh": [True, True]},
+            geometry=gpd.points_from_xy([synthetic.X0 + 1700, synthetic.X0 + 1800],
+                                        [synthetic.Y0 + 1600, synthetic.Y0 + 200]),
+            crs=synthetic.CRS)
+        return synthetic.grid_graph(), s, synthetic.outlets(), ovt, np.array([0.5])
+    from pfpl.network import load_walk_network
+
+    d = PROC / "overture_compare"
+    for p in (a.graph, a.sections, a.osm, d / "overture_food_places.gpkg",
+              d / "overture_check_sheet.xlsx"):
+        if not p.exists():
+            sys.exit(f"missing input {p}; see the docstring")
+    ocfg = overture.OvertureConfig.from_yaml(a.overture_config)
+    food = gpd.read_file(d / "overture_food_places.gpkg", layer="places")
+    food["ovt_id"] = food["ovt_id"].astype(str)
+    food["matched"] = food["matched"].astype(bool)
+    food["healthy_fresh"] = food["healthy_fresh"].fillna(False).astype(bool)
+    checked, _, _ = overture.read_check_sheet(d / "overture_check_sheet.xlsx")
+    checked = checked.merge(food[["ovt_id", "confidence", "sources", "healthy_fresh"]],
+                            on="ovt_id", how="inner")
+    _, draws = overture.filter_precision(checked, ocfg, seed=1)
+    spec = next(f for f in ocfg.filters if f["name"] == a.filter_name)
+    food = food[overture.filter_mask(food, spec)]
+    return (load_walk_network(a.graph), gpd.read_file(a.sections),
+            gpd.read_file(a.osm, layer="food_retail"), food, np.asarray(draws[a.filter_name]))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--demo", action="store_true", help="synthetic city, no downloads")
+    ap.add_argument("--config", type=Path, default=ROOT / "config" / "quartieri.yaml")
+    ap.add_argument("--access-config", type=Path, default=ROOT / "config" / "access.yaml")
+    ap.add_argument("--overture-config", type=Path, default=ROOT / "config" / "overture.yaml")
+    ap.add_argument("--graph", type=Path, default=OSM / "palermo_walk_network.graphml")
+    ap.add_argument("--sections", type=Path, default=PROC / "access" / "sections_access.gpkg")
+    ap.add_argument("--osm", type=Path, default=OSM / "palermo_food_retail_osm.gpkg")
+    ap.add_argument("--out", type=Path)
+    a = ap.parse_args()
+
+    qcfg = dashboard.load_config(a.config)
+    acfg = access.AccessConfig.from_yaml(a.access_config)
+    ff = qcfg["fresh_food"]
+    a.filter_name = ff["overture_filter"]
+    zf = qcfg["zone_field"]
+    out = a.out or PROC / ("dashboard_demo" if a.demo else "dashboard")
+    out.mkdir(parents=True, exist_ok=True)
+
+    G, sec, osm, ovt, prec_draws = load(a, zf)
+    sec["zone_id"] = sec["zone_id"].astype(str)
+    names = qcfg["quartieri"] if not a.demo else {"Q01": "West", "Q02": "East"}
+
+    only = ovt[~ovt["matched"] & ovt["healthy_fresh"]].reset_index(drop=True)
+    rng = np.random.default_rng(ff["seed"])
+    masks = {"osm_only": np.zeros(len(only), bool), "all": np.ones(len(only), bool)}
+    for i in range(ff["draws"]):
+        p = rng.choice(prec_draws) if len(prec_draws) else 0.0
+        masks[f"draw_{i:02d}"] = rng.random(len(only)) < p
+    print(f"{len(only)} Overture-only fresh places, {len(masks)} scenarios ...")
+    dist = overture.section_distances_with_extra(G, sec, osm, only, acfg, masks)
+
+    polys = dashboard.quartieri_polygons(sec, zf, names, acfg.crs_metric)
+    fresh_osm = access.select_outlets(osm, acfg.targets[acfg.desert_target])
+    precision = float(np.median(prec_draws)) if len(prec_draws) else 0.0
+    table = dashboard.fresh_food_by_quartiere(
+        sec, dist, zf, acfg.low_access_m, acfg.min_population,
+        dashboard.count_points(polys, fresh_osm), dashboard.count_points(polys, only),
+        precision)
+    table.insert(1, "quartiere_name",
+                 table["quartiere_id"].map(names).fillna("Palermo" if not a.demo else "City"))
+
+    table.to_csv(out / "quartieri_fresh.csv", index=False, float_format="%.4f")
+    gj = dashboard.to_geojson(polys, table[table.quartiere_id != dashboard.CITY_ID])
+    (out / "quartieri.geojson").write_text(json.dumps(gj, ensure_ascii=False),
+                                           encoding="utf-8")
+    meta = {
+        "date": date.today().isoformat(), "synthetic_demo": a.demo,
+        "zone_field": zf, "overture_filter": a.filter_name, "draws": ff["draws"],
+        "precision_median": round(precision, 3),
+        "low_access_m": acfg.low_access_m, "min_population": acfg.min_population,
+        "n_fresh_osm": int(len(fresh_osm)), "n_fresh_overture_only": int(len(only)),
+        "method": "Low access = section mean walking distance to the nearest healthy/fresh "
+                  f"outlet above {acfg.low_access_m:.0f} m (sections with at least "
+                  f"{acfg.min_population} residents), share of all residents. Central "
+                  "value: median of draws keeping each Overture-only fresh place with the "
+                  "precision measured in the manual check; band: 5th-95th percentile; "
+                  "bounds: OSM only and OSM + all Overture-only places.",
+    }
+    (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    c = table.set_index("quartiere_id").loc[dashboard.CITY_ID]
+    print(f"city low access {100 * c.low_access:.1f}% ({100 * c.low_access_p05:.1f}-"
+          f"{100 * c.low_access_p95:.1f}%), OSM only {100 * c.low_access_osm_only:.1f}%")
+    print(f"outputs in {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
