@@ -29,8 +29,30 @@ SOURCES = [
     "Shops: &copy; OpenStreetMap contributors (ODbL) and Overture Maps Foundation places "
     "(CDLA Permissive 2.0), aggregated per quartiere",
     "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
+    "Schools: Ministero dell'Istruzione e del Merito open data (IODL 2.0), located with "
+    "Nominatim / &copy; OpenStreetMap contributors",
     "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
 ]
+
+
+def canteen_limits(c: dict) -> list[str]:
+    located = c["pupils_primary_located"] / c["pupils_primary"]
+    house = c["precision"].get("house", 0)
+    return [
+        f"Source: Ministry of Education open data, school year {c['year']}, state schools "
+        "only. Municipal and private (paritarie) schools are not included.",
+        "Tempo pieno (40 hours a week) includes lunch at school, so it measures a canteen "
+        "service actually used. The canteen-space indicator only says that a building has "
+        "a canteen room, as declared by the school; it does not say meals are served.",
+        f"{100 * c['pupils_primary_canteen_unknown'] / c['pupils_primary']:.0f}% of primary "
+        "pupils are in schools with no record of their spaces: they are left out of the "
+        "canteen-space share.",
+        f"Schools were placed on the map from their address with OpenStreetMap's Nominatim: "
+        f"{house} of {c['n_schools']} at house-number level, the others at street level or "
+        f"not found; {100 * located:.0f}% of primary pupils are in located schools. "
+        "Schools not located count only in the city figure.",
+        "Pupils are counted where the school is, not where they live.",
+    ]
 
 
 def limits(meta: dict, check: dict | None) -> list[str]:
@@ -72,18 +94,20 @@ def main() -> int:
     a = ap.parse_args()
     d = a.dir or PROC / ("dashboard_demo" if a.demo else "dashboard")
     out = a.out or (d / "index.html" if a.demo else ROOT / "site" / "index.html")
-    for f in ("quartieri.geojson", "quartieri_fresh.csv", "meta.json"):
+    for f in ("quartieri.geojson", "quartieri.csv", "meta.json"):
         if not (d / f).exists():
             sys.exit(f"missing {d / f}; run scripts/build_dashboard_data.py first")
 
     gj = json.loads((d / "quartieri.geojson").read_text(encoding="utf-8"))
-    table = pd.read_csv(d / "quartieri_fresh.csv", dtype={"quartiere_id": str})
+    table = pd.read_csv(d / "quartieri.csv", dtype={"quartiere_id": str})
     city = table.set_index("quartiere_id").loc[dashboard.CITY_ID].to_dict()
     meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     check = None
     if not a.demo and a.check_results.exists():
         check = json.loads(a.check_results.read_text(encoding="utf-8"))
-    meta["limits"] = limits(meta, check)
+    meta["limits"] = {"fresh": limits(meta, check)}
+    if meta.get("canteens"):
+        meta["limits"]["canteens"] = canteen_limits(meta["canteens"])
     meta["sources"] = SOURCES
 
     out.parent.mkdir(parents=True, exist_ok=True)
