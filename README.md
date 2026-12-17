@@ -54,6 +54,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── download_walk_network.py    # osmnx pedestrian graph (boundary + 1.5 km buffer)
 │   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
+│   ├── download_school_data.py     # MIM open data on state schools, Palermo rows
 │   ├── build_dashboard_data.py     # quartiere tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
