@@ -8,7 +8,7 @@ checked automatically; failed rows are flagged, never dropped:
 * numbers_ok    - every number in `measure` also appears in the quote
 * indicator_ok  - indicator_id is one of the 44 MUFPP indicators
 * doc_ok        - doc_id is in the manifest and belongs to the row's city
-* status_ok     - status is adopted / draft / planned / context
+* status_ok     - status is committed / draft / context
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ COLUMNS = [
     "row_id", "city", "indicator_id", "measure", "status", "doc_id", "page", "quote",
     "confidence", "note",
 ]  # fmt: skip
-STATUSES = {"adopted", "draft", "planned", "context"}
+STATUSES = {"committed", "draft", "context"}
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"'})
 
 

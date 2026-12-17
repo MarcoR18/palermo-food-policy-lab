@@ -31,7 +31,7 @@ def test_missing_numbers():
 def test_check_rows_flags_bad_rows():
     rows = pd.DataFrame(
         [
-            ["M1", "Milano", 27, "limitare il consumo di suolo", "planned", "MI_002", 1,
+            ["M1", "Milano", 27, "limitare il consumo di suolo", "committed", "MI_002", 1,
              "il Comune si impegna a limitare il consumo di suolo", "high", ""],
             ["M2", "Roma", 99, "misura 2020", "adopted", "MI_002", 1, "non c'è", "low", ""],
         ],
