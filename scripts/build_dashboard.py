@@ -99,6 +99,13 @@ CITY_LIMITS = [
     "every city, also for the 2024 counts.",
 ]
 
+MATRIX_LIMIT = (
+    "Other cities' measures come from the MUFPP matrix: extracted from the cities' public "
+    "documents with an AI model, then checked row by row by the author against the quoted "
+    "page. A city appears only after that review. A measure listed is what a document "
+    "commits to, not proof that it was carried out; no measure found does not mean none "
+    "exists, only that the documents in the corpus do not state it.")
+
 
 def city_level(rows: list[dict], city: dict) -> list[dict]:
     """External city indicators plus this project's two Palermo-only figures."""
@@ -162,6 +169,9 @@ def main() -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--city-indicators", type=Path,
                     default=ROOT / "config" / "city_indicators.csv")
+    ap.add_argument("--matrix-reviewed", type=Path,
+                    default=ROOT / "config" / "matrix_reviewed.csv",
+                    help="reviewed MUFPP extraction files, one per city (other-cities panel)")
     ap.add_argument("--check-results", type=Path,
                     default=PROC / "overture_compare" / "overture_check_results.json")
     a = ap.parse_args()
@@ -187,6 +197,11 @@ def main() -> int:
     if not a.demo and a.city_indicators.exists():
         meta["city_level"] = city_level(dashboard.load_city_indicators(a.city_indicators), city)
         meta["limits"]["city"] = CITY_LIMITS
+        if a.matrix_reviewed.exists():
+            meta["policy_matrix"] = dashboard.load_policy_matrix(
+                a.matrix_reviewed, ROOT / "config" / "mufpp_indicators.yaml",
+                ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv", ROOT)
+            meta["limits"]["city"] = CITY_LIMITS + [MATRIX_LIMIT]
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(dashboard.render_html(gj, city, meta, TEMPLATE), encoding="utf-8")
