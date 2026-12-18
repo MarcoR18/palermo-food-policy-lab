@@ -147,3 +147,39 @@ def render_html(geojson: dict[str, Any], city: dict[str, Any], meta: dict[str, A
     data = {"geojson": geojson, "city": city, "meta": meta}
     blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=float)
     return t.replace("/*__DATA__*/null", blob.replace("</", "<\\/"))
+
+
+MUFPP_AREAS = ["governance", "diets", "equity", "production", "supply", "waste"]
+CITIES = ["Palermo", "Milano", "Torino", "Roma", "Bari"]
+COMPARABILITY = {"A": "same source, same level (comune) for the five cities",
+                 "B": "same source, only at regional level",
+                 "C": "Palermo only (this project's method)"}
+
+
+def load_city_indicators(path: str | Path) -> list[dict[str, Any]]:
+    """City-level indicators (long CSV, one row per indicator and place) -> one record per
+    indicator with its values in a fixed city order. Every row needs a public source;
+    an A indicator must have all five cities, since it is shown as a comparison."""
+    df = pd.read_csv(path, dtype=str, keep_default_na=False)
+    need = ["indicator_id", "area", "indicator", "comparability", "place", "value",
+            "source_title", "source_url"]
+    empty = df[need].eq("").any(axis=1)
+    if empty.any():
+        raise ValueError(f"{path}: rows with empty {need}: {list(df.index[empty])}")
+    bad = (sorted(set(df["area"]) - set(MUFPP_AREAS))
+           + sorted(set(df["comparability"]) - set(COMPARABILITY)))
+    if bad:
+        raise ValueError(f"{path}: unknown area or comparability {bad}")
+    out = []
+    for iid, g in df.groupby("indicator_id", sort=False):
+        first = g.iloc[0]
+        if first["comparability"] == "A" and set(g["city"]) - {""} != set(CITIES):
+            raise ValueError(f"{path}: {iid} is marked A but lacks {set(CITIES) - set(g['city'])}")
+        order = {c: i for i, c in enumerate(CITIES)}
+        g = g.assign(o=g["city"].map(order).fillna(len(CITIES))).sort_values("o")
+        out.append({k: first[k] for k in ["indicator_id", "area", "indicator", "unit", "year",
+                                         "level", "comparability", "better", "source_title",
+                                         "source_url", "locator", "note"]}
+                   | {"values": [{"place": r.place, "city": r.city, "value": float(r.value),
+                                  "raw": r.raw} for r in g.itertuples()]})
+    return out

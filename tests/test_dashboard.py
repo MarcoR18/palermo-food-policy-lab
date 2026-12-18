@@ -174,3 +174,24 @@ def test_school_street_name_fallback():
     assert gs.search_name("Via F. DI GIORGI", cache, 0)["name"] == "Via Ferdinando Di Giorgi"
     cache["q:via emiro"].append(hit("Via Eduardo Emiro"))           # two fits: skip
     assert gs.search_name("Via E. EMIRO", cache, 0) is None
+
+
+def test_city_indicators_complete_and_sourced(tmp_path):
+    from pfpl import dashboard as d
+
+    rows = d.load_city_indicators(ROOT / "config" / "city_indicators.csv")
+    assert {r["area"] for r in rows} == set(d.MUFPP_AREAS)
+    for r in rows:
+        assert r["source_url"].startswith("https://")
+        if r["comparability"] == "A":
+            assert [v["city"] for v in r["values"]][:5] == d.CITIES
+    bad = (ROOT / "config" / "city_indicators.csv").read_text(encoding="utf-8").splitlines()
+    no_bari = "\n".join(line for line in bad if ",Bari,Bari," not in line)
+    p = tmp_path / "c.csv"
+    p.write_text(no_bari, encoding="utf-8")
+    with pytest.raises(ValueError, match="marked A"):
+        d.load_city_indicators(p)
+    url = "https://www.milanurbanfoodpolicypact.org/milan-pact-awards/2025/"
+    p.write_text(bad[0] + "\n" + bad[1].replace(url, ""), encoding="utf-8")
+    with pytest.raises(ValueError, match="empty"):
+        d.load_city_indicators(p)
