@@ -150,11 +150,11 @@ of Labour list of sites that distribute EU food aid (February 2024, 212 in the C
 ([`config/food_aid_points.csv`](config/food_aid_points.csv)); walking distance to the
 nearest point per quartiere, same network and 1 km rule as fresh food. Settings: [`config/quartieri.yaml`](config/quartieri.yaml).
 
-City level: 15 indicators across the six MUFPP areas, chosen by the author from his list of
-public indicators. Each value, with its source link and the table or page it was read
-from, is in [`config/city_indicators.csv`](config/city_indicators.csv). Milano, Torino,
+City level: 13 indicators across five MUFPP areas (Governance waits for the policy
+matrix), chosen by the author from his list of public indicators. Each value, with its
+source link and the table or page it was read from, is in [`config/city_indicators.csv`](config/city_indicators.csv). Milano, Torino,
 Roma and Bari are shown only where the same source gives the same figure at the same level
-(11 indicators); two are regional (ISS OKkio, PASSI) and two are this project's own
+(9 indicators); two are regional (ISS OKkio, PASSI) and two are this project's own
 Palermo-only figures. `python scripts/city_tempo_pieno.py` recomputes the school figures.
 
 ### OSM completeness audit
