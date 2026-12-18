@@ -61,11 +61,19 @@ and per document: this correction rate is the reliability figure published with 
 
 Corrections: 4 wrong indicators, 2 quotes cut before the words that tie them to the indicator,
 1 measure saying more than its quote. Every `low` row was corrected or removed, so `low` rows
-are discarded from Torino on (decision 39). Rules fixed during the review: a measure acting on a
+are discarded from Torino on (decision 40). Rules fixed during the review: a measure acting on a
 quantitative indicator (people, households, kg) counts even without the figure; a wrong
 indicator is `da correggere`, not `da eliminare`; wording slips in `measure` are noted but do not
 count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extraction_v0.3.csv`
 (48 rows after corrections, 25 indicators).
+
+## Torino (TO_001 + TO_002, reviewed by the author 2026-12-18)
+
+40 rows extracted, 5 `low` discarded before review (decision 40), 35 reviewed: 34 corretta
+(97%), 1 da correggere (3%, wrong indicator: T010 36 -> 37), 0 da eliminare. Milano, same
+rule applied after the fact (only `high`/`medium` rows): 41 of 46 corretta (89%). Files:
+`extraction_torino_v0.1_reviewed.csv` (verdicts), `extraction_torino_v0.2.csv` (35 rows, 19
+indicators).
 
 ## Limits
 
@@ -76,7 +84,7 @@ count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extract
 * Indicators are in English, documents in Italian: the mapping is a judgement, kept visible in
   `confidence` and `note`.
 * One extractor (an LLM) and one reviewer (the author): no inter-rater agreement.
-* `low`-confidence rows are discarded unreviewed (decision 39): Torino 5 of 40. Some real
+* `low`-confidence rows are discarded unreviewed (decision 40): Torino 5 of 40. Some real
   measures may be lost; the discarded rows stay in `*_checked.csv` and can be reviewed later.
 * Torino rows come only from the two acts of the Città (TO_001, TO_002). The two university
   reports (TO_003 Food Metrics, TO_004 Atlante del Cibo) were not read, by the author's choice

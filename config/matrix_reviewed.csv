@@ -1,0 +1,3 @@
+file,city,review
+eval/mufpp/extraction_v0.3.csv,Milano,"52 rows checked by the author on 2026-12-17: 41 correct, 7 corrected, 4 removed"
+eval/mufpp/extraction_torino_v0.2.csv,Torino,"35 rows checked by the author on 2026-12-18: 34 correct, 1 corrected (indicator), 0 removed; 5 low-confidence rows discarded before review"

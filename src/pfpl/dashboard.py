@@ -151,6 +151,9 @@ def render_html(geojson: dict[str, Any], city: dict[str, Any], meta: dict[str, A
 
 MUFPP_AREAS = ["governance", "diets", "equity", "production", "supply", "waste"]
 CITIES = ["Palermo", "Milano", "Torino", "Roma", "Bari"]
+CATEGORY_AREA = {"Governance": "governance", "Sustainable diets and nutrition": "diets",
+                 "Social and economic equity": "equity", "Food production": "production",
+                 "Food supply and distribution": "supply", "Food waste": "waste"}
 COMPARABILITY = {"A": "same source, same level (comune) for the five cities",
                  "B": "same source, only at regional level",
                  "C": "Palermo only (this project's method)"}
@@ -183,3 +186,38 @@ def load_city_indicators(path: str | Path) -> list[dict[str, Any]]:
                    | {"values": [{"place": r.place, "city": r.city, "value": float(r.value),
                                   "raw": r.raw} for r in g.itertuples()]})
     return out
+
+
+def load_policy_matrix(reviewed: str | Path, indicators: str | Path, manifest: str | Path,
+                       root: str | Path = ".") -> dict[str, Any]:
+    """Measures from the MUFPP matrix that the author has reviewed, for the dashboard.
+
+    ``reviewed`` lists one extraction CSV per city; a city appears on the page only once
+    its file is listed there. Each row gets its MUFPP area, the indicator title and a
+    link to the PDF page (``url#page=N``) from the corpus manifest."""
+    root = Path(root)
+    files = pd.read_csv(reviewed, dtype=str, keep_default_na=False)
+    inds = {int(i["id"]): i for i in yaml.safe_load(Path(indicators).read_text(
+        encoding="utf-8"))["indicators"]}
+    docs = pd.read_csv(manifest, dtype=str, keep_default_na=False).set_index("doc_id")
+    rows, cities = [], []
+    for f in files.itertuples():
+        df = pd.read_csv(root / f.file, dtype=str, keep_default_na=False)
+        other = set(df["city"]) - {f.city}
+        if other:
+            raise ValueError(f"{f.file}: listed for {f.city} but has rows for {sorted(other)}")
+        missing = sorted(set(df["doc_id"]) - set(docs.index))
+        if missing:
+            raise ValueError(f"{f.file}: documents not in the manifest: {missing}")
+        for r in df.itertuples():
+            ind, doc = inds[int(r.indicator_id)], docs.loc[r.doc_id]
+            if not (r.quote and r.measure and r.page):
+                raise ValueError(f"{f.file}: {r.row_id} lacks measure, quote or page")
+            rows.append({"row_id": r.row_id, "city": r.city,
+                         "area": CATEGORY_AREA[ind["category"]],
+                         "indicator_id": int(r.indicator_id), "indicator": ind["title"],
+                         "measure": r.measure, "status": r.status, "quote": r.quote,
+                         "doc_id": r.doc_id, "doc_title": doc["title"], "page": int(r.page),
+                         "url": f"{doc['url']}#page={int(r.page)}" if doc["url"] else ""})
+        cities.append({"city": f.city, "rows": len(df), "review": f.review})
+    return {"cities": cities, "rows": rows}

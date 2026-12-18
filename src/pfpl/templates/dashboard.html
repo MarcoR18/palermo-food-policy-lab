@@ -93,6 +93,14 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .card .src { font-size: 12px; color: var(--text-2); margin-top: 8px; }
 .card .src a { color: var(--accent); }
 .others { font-size: 13px; color: var(--text-2); margin: 6px 0 0; }
+.oc { margin: 10px 0 4px; }
+.oc summary { font-size: 14px; }
+.oc h4 { font-size: 13.5px; margin: 12px 0 4px; }
+.oc ul { list-style: none; padding: 0; margin: 0; }
+.oc li { background: var(--surface); border-radius: 8px; padding: 8px 12px; margin: 6px 0; font-size: 13.5px; }
+.oc q { display: block; margin: 4px 0; color: var(--text-2); font-style: italic; }
+.oc .src { font-size: 12px; color: var(--text-2); }
+.oc .src a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -436,6 +444,25 @@ const COMP = {A: "same source and level, 5 cities", B: "regional level only", C:
 const h = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmtv = (v, u, d) => num(v, d) + (u.startsWith("%") ? "%" : "");
 const decs = r => Math.min(2, Math.max(...r.values.map(v => (String(v.value).split(".")[1] || "").length)));
+// "what the other cities do": reviewed rows of the MUFPP matrix, per area and city
+function others(area) {
+  const M = meta.policy_matrix; if (!M) return "";
+  const done = M.cities.map(c => c.city), todo = CITIES_O.filter(c => !done.includes(c));
+  const rows = M.rows.filter(r => r.area === area);
+  const wait = todo.length ? `<p class="others">${todo.join(", ")}: not reviewed yet.</p>` : "";
+  const per = CITIES_O.filter(c => done.includes(c)).map(c => {
+    const rs = rows.filter(r => r.city === c).sort((a, b) => a.indicator_id - b.indicator_id);
+    const li = rs.map(r => {
+      const doc = `${h(r.doc_title)}, p. ${r.page}`;
+      const link = r.url.startsWith("https://") ? `<a href="${h(r.url)}" target="_blank" rel="noopener">${doc}</a>` : doc;
+      return `<li><b>${h(r.measure)}</b>${r.status !== "committed" ? ` <span class="badge">${h(r.status)}</span>` : ""}
+        <q>${h(r.quote)}</q><div class="src">${link} &middot; MUFPP indicator ${r.indicator_id}: ${h(r.indicator)}</div></li>`;
+    }).join("");
+    return `<h4>${h(c)} (${rs.length})</h4>` + (li ? `<ul>${li}</ul>` : '<p class="others">No measure found in the documents reviewed.</p>');
+  }).join("");
+  return `<details class="oc"><summary>What the other cities do: ${rows.length} measure${rows.length === 1 ? "" : "s"} from ${done.join(", ")}</summary>${per}${wait}</details>`;
+}
+const CITIES_O = ["Milano", "Torino", "Roma", "Bari"];
 let cityDone = false;
 function drawCity() {
   if (cityDone) return; cityDone = true;
@@ -443,7 +470,7 @@ function drawCity() {
   document.getElementById("citycards").innerHTML = AREAS.map(([k, title]) => {
     const inds = L.filter(r => r.area === k);
     const extra = k === "governance"
-      ? '<p class="others">Adopted food policy and food council: from the policy matrix of the four cities (in progress). None has been found for Palermo so far.</p>'
+      ? '<p class="others">Adopted food policy and food council: none has been found for Palermo so far.</p>'
       : "";
     return `<h2>${title}</h2>${extra}<div class="cards">` + inds.map(r => {
       const pa = r.values.find(v => v.city === "Palermo"), d = decs(r);
@@ -462,7 +489,7 @@ function drawCity() {
         <div><span class="big">${fmtv(pa.value, r.unit, d)}</span> <span class="note">${h(unit)} ${pa.place !== "Palermo" ? "(" + h(pa.place) + ")" : "Palermo"}${pa.raw ? " &middot; " + h(pa.raw) : ""}</span></div>
         ${bars}
         <div class="src">${h(r.note)}<br>Source: ${src}${r.locator ? " &middot; " + h(r.locator) : ""}</div></div>`;
-    }).join("") + "</div>";
+    }).join("") + "</div>" + others(k);
   }).join("");
   document.getElementById("citylimits").innerHTML = ((meta.limits || {}).city || []).map(x => `<li>${x}</li>`).join("");
 }
