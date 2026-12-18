@@ -86,3 +86,91 @@ def test_demo_end_to_end(tmp_path):
     gj = json.loads((tmp_path / "quartieri.geojson").read_text(encoding="utf-8"))
     assert len(gj["features"]) == 2
     assert '"synthetic_demo":true' in (tmp_path / "i.html").read_text(encoding="utf-8")
+
+
+def test_food_aid_lists_are_complete_and_inside_palermo():
+    from pfpl import food_aid
+
+    for name in ("food_aid_points.csv", "food_aid_opt_palermo.csv"):
+        pts = food_aid.load_points(ROOT / "config" / name, drop_unlocated=True)
+        assert pts["point_id"].is_unique
+        assert pts["source_url"].str.startswith("https://").all()
+        assert pts["lat"].between(38.04, 38.25).all()
+        assert pts["lon"].between(13.22, 13.45).all()
+
+
+def test_food_aid_rejects_rows_without_source(tmp_path):
+    from pfpl import food_aid
+
+    p = tmp_path / "pts.csv"
+    p.write_text("point_id,name,service,address,lat,lon,location_method,source_url\n"
+                 "X1,a,meals,b,38.1,13.3,nominatim_street,\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="X1"):
+        food_aid.load_points(p)
+
+
+def test_food_aid_counts_per_quartiere():
+    from pfpl import food_aid
+
+    polys = gpd.GeoDataFrame({"quartiere_id": ["A", "B"]},
+                             geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10)], crs=synthetic.CRS)
+    pts = gpd.GeoDataFrame({"point_id": ["p1", "p2", "p3"]},
+                           geometry=[Point(1, 1), Point(2, 2), Point(50, 50)], crs=synthetic.CRS)
+    pts = food_aid.assign_quartiere(pts, polys)
+    t = food_aid.by_quartiere(pts, polys, "city").set_index("quartiere_id")["n_food_aid_points"]
+    assert t.to_dict() == {"A": 2, "B": 0, "city": 3}
+
+
+def test_food_aid_address_cleaning():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gfa", ROOT / "scripts" / "geocode_food_aid.py")
+    gfa = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gfa)
+    assert gfa.clean("Via Ammiraglio Rizzo,68") == ("Via Ammiraglio Rizzo", "68")
+    assert gfa.clean("p.zza Kalsa, 31") == ("Piazza Kalsa", "31")
+    assert gfa.clean("via Girolamo Scaccia, 13/A") == ("via Girolamo Scaccia", "13")
+    assert gfa.clean("via sant'Oliva 3 C/O PARROCCHIA SAN FRANCESCO DI PAOLA") == (
+        "via sant'Oliva", "3")
+    assert gfa.clean("Via Consolare, snc") == ("Via Consolare", "")
+    assert gfa.clean("Via Brancaccio n.210") == ("Via Brancaccio", "210")
+
+
+def test_food_aid_distance_by_quartiere():
+    from pfpl import food_aid
+
+    sec = pd.DataFrame({"zone_id": ["s1", "s2", "s3"], "Q": ["A", "A", "B"],
+                        "pop_total": [100, 300, 50]})
+    dist = pd.Series({"s1": 1500.0, "s2": 200.0, "s3": 900.0})
+    t = food_aid.distance_by_quartiere(sec, dist, "Q", 1000, 20, "city").set_index(
+        "quartiere_id")
+    assert t.loc["A", "share_far_aid"] == pytest.approx(0.25)
+    assert t.loc["A", "dist_aid_m"] == pytest.approx((1500 * 100 + 200 * 300) / 400)
+    assert t.loc["B", "share_far_aid"] == 0
+    assert t.loc["city", "share_far_aid"] == pytest.approx(100 / 450)
+
+
+def test_school_street_name_fallback():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gs", ROOT / "scripts" / "geocode_schools.py")
+    gs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gs)
+    assert gs.name_key("Via C. FEDERICO") == ("via federico", ["federico"], ["c"])
+    assert gs.name_key("VIA F.P. E G.B. PALAZZOTTO")[1:] == (["palazzotto"], ["f", "p", "g", "b"])
+    assert gs.name_key("Via Z/S 10") is None
+    words, ini = ["federico"], ["c"]
+    assert gs.name_matches("Via Conte Federico", words, ini)
+    assert not gs.name_matches("Via Re Federico", words, ini)
+    assert not gs.name_matches("Via Basile", ["basile"], ["c"])     # initial with no first name
+    assert gs.name_matches("Piazza Santa Maria di Gesù", ["santa", "maria", "gesu"], [])
+
+    def hit(name):
+        return {"lat": "38.1", "lon": "13.3", "name": name, "address": {"city": "Palermo"}}
+
+    cache = {"q:via emiro": [hit("Via Eugenio l'Emiro"), hit("Via Emiro Giafar")],
+             "q:via giorgi": [hit("Via Ferdinando Di Giorgi"), hit("Via Enrica di Giorgi")]}
+    assert gs.search_name("Via E. EMIRO", cache, 0)["name"] == "Via Eugenio l'Emiro"
+    assert gs.search_name("Via F. DI GIORGI", cache, 0)["name"] == "Via Ferdinando Di Giorgi"
+    cache["q:via emiro"].append(hit("Via Eduardo Emiro"))           # two fits: skip
+    assert gs.search_name("Via E. EMIRO", cache, 0) is None

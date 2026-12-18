@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Quartiere tables for the dashboard (theme: walking access to fresh food).
+"""Quartiere tables for the dashboard (fresh-food access, school canteens, food aid).
 
     python scripts/build_dashboard_data.py           # real data, about 15 s per scenario
     python scripts/build_dashboard_data.py --demo    # synthetic city, offline
@@ -25,7 +25,7 @@ import geopandas as gpd  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-from pfpl import access, dashboard, overture, schools, synthetic  # noqa: E402
+from pfpl import access, dashboard, food_aid, overture, schools, synthetic  # noqa: E402
 
 PROC = ROOT / "data" / "processed"
 OSM = ROOT / "data" / "raw" / "osm"
@@ -79,6 +79,11 @@ def main() -> int:
                     default=PROC / "schools" / "schools_geocoded.csv",
                     help="from scripts/geocode_schools.py; the canteen theme is skipped "
                          "if missing")
+    ap.add_argument("--food-aid", type=Path, default=ROOT / "config" / "food_aid_points.csv",
+                    help="hand list of food-aid points from public documents")
+    ap.add_argument("--food-aid-opt", type=Path,
+                    default=ROOT / "config" / "food_aid_opt_palermo.csv",
+                    help="Ministry of Labour list of EU food-aid distribution sites")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
 
@@ -132,6 +137,46 @@ def main() -> int:
         themes.append("canteens")
         print(f"canteens: {len(pts)} schools, located {canteen_meta['precision']}")
 
+    aid_meta = None
+    if not a.demo and a.food_aid.exists() and a.food_aid_opt.exists():
+        opt = food_aid.load_points(a.food_aid_opt, drop_unlocated=True)
+        n_unloc = opt.attrs["n_unlocated"]
+        strict, n_long = food_aid.drop_long_street_points(opt, G, acfg.crs_metric,
+                                                          qcfg["food_aid"]["max_street_m"])
+        opt = food_aid.assign_quartiere(opt, polys)
+        hand = food_aid.assign_quartiere(food_aid.load_points(a.food_aid), polys)
+        allpts = pd.concat([opt, hand], ignore_index=True)
+        aid = food_aid.distance_by_quartiere(
+            sec, food_aid.section_distance(G, sec, allpts, acfg), zf, acfg.low_access_m,
+            acfg.min_population, dashboard.CITY_ID)
+        aid_strict = food_aid.distance_by_quartiere(
+            sec, food_aid.section_distance(G, sec, pd.concat([strict, hand], ignore_index=True),
+                                           acfg),
+            zf, acfg.low_access_m, acfg.min_population, dashboard.CITY_ID)
+        aid = aid.merge(aid_strict.rename(columns={"dist_aid_m": "dist_aid_strict_m",
+                                                   "share_far_aid": "share_far_aid_strict"}),
+                        on="quartiere_id")
+        for pts, col in ((opt, "n_aid_parcels"), (hand, "n_aid_meals")):
+            aid = aid.merge(food_aid.by_quartiere(pts, polys, dashboard.CITY_ID, col),
+                            on="quartiere_id", how="left")
+        table = table.merge(aid, on="quartiere_id", how="left")
+        table["aid_per_10k"] = (table["n_aid_parcels"] + table["n_aid_meals"]) / \
+            table["pop_total"] * 10000
+        aid_meta = {
+            "n_parcels": int(len(opt)), "n_parcels_listed": int(len(opt) + n_unloc),
+            "n_parcels_not_found": n_unloc, "n_parcels_long_street": n_long,
+            "max_street_m": qcfg["food_aid"]["max_street_m"],
+            "n_meals": int(len(hand)),
+            "parcels_precision": opt["location_method"].value_counts().to_dict(),
+            "points": food_aid.popup_records(allpts),
+        }
+        themes.append("aid")
+        c = aid.set_index("quartiere_id").loc[dashboard.CITY_ID]
+        print(f"food aid: {len(opt)} FEAD sites ({n_long} on long streets) + {len(hand)} "
+              f"other points; mean walk {c.dist_aid_m:.0f} m (strict {c.dist_aid_strict_m:.0f}),"
+              f" {100 * c.share_far_aid:.1f}% beyond {acfg.low_access_m:.0f} m "
+              f"(strict {100 * c.share_far_aid_strict:.1f}%)")
+
     table.to_csv(out / "quartieri.csv", index=False, float_format="%.4f")
     gj = dashboard.to_geojson(polys, table[table.quartiere_id != dashboard.CITY_ID])
     (out / "quartieri.geojson").write_text(json.dumps(gj, ensure_ascii=False),
@@ -142,7 +187,7 @@ def main() -> int:
         "precision_median": round(precision, 3),
         "low_access_m": acfg.low_access_m, "min_population": acfg.min_population,
         "n_fresh_osm": int(len(fresh_osm)), "n_fresh_overture_only": int(len(only)),
-        "themes": themes, "canteens": canteen_meta,
+        "themes": themes, "canteens": canteen_meta, "food_aid": aid_meta,
         "method": "Low access = section mean walking distance to the nearest healthy/fresh "
                   f"outlet above {acfg.low_access_m:.0f} m (sections with at least "
                   f"{acfg.min_population} residents), share of all residents. Central "

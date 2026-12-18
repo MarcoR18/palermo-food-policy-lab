@@ -31,6 +31,9 @@ SOURCES = [
     "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
     "Schools: Ministero dell'Istruzione e del Merito open data (IODL 2.0), located with "
     "Nominatim / &copy; OpenStreetMap contributors",
+    "Food-aid points: Ministero del Lavoro e delle Politiche Sociali, list of FEAD partner "
+    "organisations (February 2024), and public documents listed per point; located with "
+    "Nominatim / &copy; OpenStreetMap contributors",
     "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
 ]
 
@@ -38,6 +41,8 @@ SOURCES = [
 def canteen_limits(c: dict) -> list[str]:
     located = c["pupils_primary_located"] / c["pupils_primary"]
     house = c["precision"].get("house", 0)
+    street = c["precision"].get("street", 0) + c["precision"].get("street_name", 0)
+    none = c["precision"].get("none", 0)
     return [
         f"Source: Ministry of Education open data, school year {c['year']}, state schools "
         "only. Municipal and private (paritarie) schools are not included.",
@@ -48,10 +53,37 @@ def canteen_limits(c: dict) -> list[str]:
         "pupils are in schools with no record of their spaces: they are left out of the "
         "canteen-space share.",
         f"Schools were placed on the map from their address with OpenStreetMap's Nominatim: "
-        f"{house} of {c['n_schools']} at house-number level, the others at street level or "
-        f"not found; {100 * located:.0f}% of primary pupils are in located schools. "
-        "Schools not located count only in the city figure.",
+        f"{house} of {c['n_schools']} at house-number level, {street} on the right street "
+        f"(a point that can be a few hundred metres from the school), {none} not found; "
+        f"{100 * located:.0f}% of primary pupils are in located schools. Schools not "
+        "located count only in the city figure.",
+        "Most quartieri have 1 to 13 state primary schools, so one school can move a "
+        "quartiere's share by tens of points: read the map as a pattern, not as a ranking.",
         "Pupils are counted where the school is, not where they live.",
+    ]
+
+
+def aid_limits(f: dict, meta: dict) -> list[str]:
+    prec = f["parcels_precision"]
+    return [
+        f"Main source: the Ministry of Labour list of partner organisations that hand out EU "
+        f"food aid (FEAD, now FSE+), update of February 2024: {f['n_parcels_listed']} "
+        "operating sites in the Comune di Palermo. It lists sites, not opening days, people "
+        "helped or amounts; a site may serve only families referred to it.",
+        f"Canteens, breakfasts and a food bank named in other public documents are added "
+        f"({f['n_meals']} points: an undated University of Palermo brochure and the Caritas "
+        "report 2023-24). Most also appear in the Ministry list.",
+        f"Sites were placed from their address with Nominatim: {prec.get('nominatim_house', 0)} "
+        f"at house-number level, {prec.get('nominatim_street', 0)} at street level (a point "
+        f"on the right street); {f['n_parcels_not_found']} addresses were not found and are "
+        f"left out. {f['n_parcels_long_street']} sites sit only at street level on a street "
+        f"longer than {f['max_street_m'] / 1000:g} km, where the point can be far from the "
+        "door: the range shown recomputes the distances without them.",
+        "OpenStreetMap has no food bank or soup kitchen tagged in Palermo (query of "
+        "17 December 2026); the diocesan Caritas counts 113 aid centres without publishing "
+        "addresses. The map is therefore what public lists show, not every place that helps.",
+        f"More than {meta['low_access_m'] / 1000:g} km means an average walk above that "
+        "distance on the street network, the same rule as for fresh food.",
     ]
 
 
@@ -108,6 +140,8 @@ def main() -> int:
     meta["limits"] = {"fresh": limits(meta, check)}
     if meta.get("canteens"):
         meta["limits"]["canteens"] = canteen_limits(meta["canteens"])
+    if meta.get("food_aid"):
+        meta["limits"]["aid"] = aid_limits(meta["food_aid"], meta)
     meta["sources"] = SOURCES
 
     out.parent.mkdir(parents=True, exist_ok=True)

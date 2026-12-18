@@ -7,7 +7,9 @@ Input: data/raw/mim/ (scripts/download_school_data.py). Each school is placed at
 address of its building(s) in the MIM building registry, or at the school's own address
 when it has no building record. Addresses are cleaned (abbreviations, numbers stuck to
 the street name), then searched with the house number; if that fails, the street alone
-is searched and the result is marked precision = "street".
+is searched and the result is marked precision = "street". If both fail, a last free-form
+search drops initials and abbreviations ('Via C. FEDERICO' -> 'Via FEDERICO, Palermo') and
+is kept only when the returned road contains that name (precision = "street_name").
 Results are cached in data/raw/mim/geocode_cache.json, so a rerun only asks for new
 addresses. Output: data/processed/schools/schools_geocoded.csv.
 Nominatim usage policy: max 1 request/s, identified client; results © OpenStreetMap (ODbL).
@@ -17,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import unicodedata
 import sys
 import time
 from pathlib import Path
@@ -47,6 +51,68 @@ def search(street: str, cache: dict, pause: float) -> dict | None:
     return cache[street]
 
 
+PREFIX = r"^(via|viale|piazza|piazzetta|piazzale|largo|corso|lungomare|passaggio|vicolo)\s+"
+
+
+def plain(text: str) -> str:
+    """Lower case without accents: 'Gesù' -> 'gesu'."""
+    t = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def name_key(street: str) -> tuple[str, list[str], list[str]] | None:
+    """'Via C. FEDERICO' -> ('via federico', ['federico'], ['c']); None if no name is left.
+
+    Returns the free-form query, the name words the road must contain, and the dropped
+    initials, each of which must start another word of the road ('Conte', not 'Re').
+    """
+    s = plain(street)
+    s = re.sub(r"\bz/s ?\d+\b", " ", s)                 # 'Z/S 10' is not a street name
+    initials = re.findall(r"\b([a-z])\.", s)
+    s = re.sub(r"\b[a-z]{1,2}\.\s*", " ", s)            # initials: C. / G.B. / S.LA
+    s = re.sub(r"['?\-]|\bn\b", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    m = re.match(PREFIX, s)
+    rest = s[m.end():] if m else s
+    words = [w for w in rest.split()
+             if len(w) > 2 and w not in {"del", "dei", "della", "degli", "via"}]
+    if not words:
+        return None
+    return f"{m.group(1) if m else 'via'} {' '.join(words)}", words, initials
+
+
+def name_matches(label: str, words: list[str], initials: list[str]) -> bool:
+    found = re.findall(r"[a-z]+", plain(label))
+    if not all(w in found for w in words):
+        return False
+    others = [w for w in found[1:] if w not in words]
+    return all(any(o.startswith(i) for o in others) for i in initials)
+
+
+def search_name(street: str, cache: dict, pause: float) -> dict | None:
+    key = name_key(street)
+    if key is None:
+        return None
+    query, words, initials = key
+    ck = f"q:{query}"
+    if ck not in cache:
+        params = {"q": f"{query}, Palermo", "format": "jsonv2", "limit": 5,
+                  "addressdetails": 1, "viewbox": VIEWBOX, "bounded": 1}
+        r = requests.get(URL, params=params, headers=HEADERS, timeout=60)
+        r.raise_for_status()
+        time.sleep(pause)
+        cache[ck] = r.json()
+    matches = {}
+    for hit in cache[ck] or []:
+        if hit.get("address", {}).get("city") != "Palermo":
+            continue
+        label = hit.get("name") or ""   # the street, square or stop the hit is named after
+        if name_matches(label, words, initials):
+            matches.setdefault(plain(label), hit)
+    # two different streets fit the name (e.g. 'Via Emiro ...'): too ambiguous, skip
+    return next(iter(matches.values())) if len(matches) == 1 else None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -72,6 +138,9 @@ def main() -> int:
             if not hit and r.street_only:
                 hit = search(r.street_only, cache, a.pause)
                 precision = "street" if hit else "none"
+            if not hit and r.street_only:
+                hit = search_name(r.street_only, cache, a.pause)
+                precision = "street_name" if hit else "none"
             rows.append({**r._asdict(), "precision": precision,
                          "lat": float(hit["lat"]) if hit else None,
                          "lon": float(hit["lon"]) if hit else None,
