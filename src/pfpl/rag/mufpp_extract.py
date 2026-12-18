@@ -40,11 +40,16 @@ def normalize(s: str) -> str:
 
 
 def quote_score(quote: str, page_text: str) -> float:
-    """1.0 if the normalised quote is a substring of the page, else best fuzzy ratio."""
+    """1.0 if the normalised quote is a substring of the page (spaces ignored), else best
+    fuzzy ratio."""
     q, t = normalize(quote), normalize(page_text)
     if not q:
         return 0.0
     if q in t:
+        return 1.0
+    # some text layers split words at random ("a gricola", "sic urezza"): same characters
+    # in the same order once spaces and hyphens are ignored still counts as verbatim
+    if re.sub(r"[ -]", "", q) in re.sub(r"[ -]", "", t):
         return 1.0
     sm = SequenceMatcher(None, t, q, autojunk=False)
     blocks = sm.get_matching_blocks()

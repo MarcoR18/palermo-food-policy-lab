@@ -89,3 +89,9 @@ indicators).
 * Torino rows come only from the two acts of the Città (TO_001, TO_002). The two university
   reports (TO_003 Food Metrics, TO_004 Atlante del Cibo) were not read, by the author's choice
   (2026-12-18): they describe the food system, not measures adopted by the city.
+* Roma rows come only from the two Assemblea Capitolina acts (RM_001 Del. 38/2021, RM_002
+  Del. 68/2023), by the author's choice; RM_003-RM_006 (civil-society proposal, Food Council
+  proposals and note, web page) not read. Roma: 5 of 38 `low` rows discarded. Many Roma rows
+  are aims of an adopted act ("promuovere..."), not services already running.
+* From Roma on, a quote also counts as found when it matches the page with spaces and hyphens
+  ignored: the RM PDFs split words at random ("a gricola").

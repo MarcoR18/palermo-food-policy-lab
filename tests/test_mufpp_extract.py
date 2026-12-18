@@ -22,6 +22,9 @@ def test_normalize_joins_hyphenation_and_quotes():
 def test_quote_score_exact_and_fuzzy():
     assert quote_score("il Comune si impegna a limitare il consumo", PAGE) == 1.0
     assert 0.7 < quote_score("il Comune si impegna a ridurre il consumo", PAGE) < 1.0
+    # words split by the PDF text layer still match; a different word does not
+    assert quote_score("la produzione agricola", "per la produzione a gricola, in primis") == 1.0
+    assert quote_score("la produzione agraria", "per la produzione a gricola, in primis") < 1.0
 
 
 def test_missing_numbers():
