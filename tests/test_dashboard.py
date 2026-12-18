@@ -196,3 +196,21 @@ def test_city_indicators_complete_and_sourced(tmp_path):
     p.write_text(bad[0] + "\n" + bad[1].replace(url, ""), encoding="utf-8")
     with pytest.raises(ValueError, match="empty"):
         d.load_city_indicators(p)
+
+
+def test_policy_matrix_panel_reads_only_reviewed_cities(tmp_path):
+    from pfpl import dashboard as d
+
+    cfg = ROOT / "config"
+    m = d.load_policy_matrix(cfg / "matrix_reviewed.csv", cfg / "mufpp_indicators.yaml",
+                             ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv", ROOT)
+    assert [c["city"] for c in m["cities"]] == ["Milano"]
+    assert {r["area"] for r in m["rows"]} <= set(d.MUFPP_AREAS)
+    assert all(r["quote"] and r["url"].startswith("https://") for r in m["rows"])
+    assert all(r["url"].endswith(f"#page={r['page']}") for r in m["rows"])
+    # a file listed under the wrong city is refused
+    bad = tmp_path / "reviewed.csv"
+    bad.write_text("file,city,review\neval/mufpp/extraction_v0.3.csv,Torino,x\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="listed for Torino"):
+        d.load_policy_matrix(bad, cfg / "mufpp_indicators.yaml",
+                             ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv", ROOT)
