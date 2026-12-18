@@ -58,6 +58,7 @@ only by the author, by hand, to check OSM completeness; only aggregate counts re
 │   ├── geocode_schools.py          # school addresses -> points (Nominatim)
 │   ├── build_dashboard_data.py     # quartiere tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
+│   ├── city_tempo_pieno.py         # tempo pieno share for the five cities (MIM national files)
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
 │   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
 │   ├── osm_audit_results.py        # completeness (recall, CI) and low-access sensitivity
@@ -148,6 +149,13 @@ of Labour list of sites that distribute EU food aid (February 2024, 212 in the C
 `python scripts/geocode_food_aid.py`) plus canteens named in other public documents
 ([`config/food_aid_points.csv`](config/food_aid_points.csv)); walking distance to the
 nearest point per quartiere, same network and 1 km rule as fresh food. Settings: [`config/quartieri.yaml`](config/quartieri.yaml).
+
+City level: 15 indicators across the six MUFPP areas, chosen by the author from his list of
+public indicators. Each value, with its source link and the table or page it was read
+from, is in [`config/city_indicators.csv`](config/city_indicators.csv). Milano, Torino,
+Roma and Bari are shown only where the same source gives the same figure at the same level
+(11 indicators); two are regional (ISS OKkio, PASSI) and two are this project's own
+Palermo-only figures. `python scripts/city_tempo_pieno.py` recomputes the school figures.
 
 ### OSM completeness audit
 

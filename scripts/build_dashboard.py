@@ -87,6 +87,43 @@ def aid_limits(f: dict, meta: dict) -> list[str]:
     ]
 
 
+CITY_LIMITS = [
+    "Each value was read at the source linked under it (December 2026). The four other "
+    "cities are compared only where the same source gives the same figure at the same "
+    "level (A); for B the source only has regional figures, so the region is shown.",
+    "These are context indicators: most do not measure food directly (income, land, "
+    "waste). The quartiere tabs measure food access itself, for Palermo only.",
+    "Per-resident rates use the ISTAT residents (POP_TOT) of the same IDISE 2023 file for "
+    "every city, also for the 2024 counts.",
+]
+
+
+def city_level(rows: list[dict], city: dict) -> list[dict]:
+    """External city indicators plus this project's two Palermo-only figures."""
+    ours = [
+        {"indicator_id": "low_access", "area": "diets",
+         "indicator": "Residents with an average walk of more than 1 km to fresh food",
+         "unit": "%", "year": "2026 shops, 2021 residents", "level": "comune",
+         "comparability": "C", "better": "lower",
+         "source_title": "This project, fresh-food tab (OSM + Overture Maps + ISTAT)",
+         "source_url": "#fresh", "locator": "",
+         "note": f"Range {100 * city['low_access_p05']:.1f}-{100 * city['low_access_p95']:.1f}%; "
+                 "the same calculation does not exist for the other cities.",
+         "values": [{"place": "Palermo", "city": "Palermo",
+                     "value": round(100 * city["low_access"], 1), "raw": ""}]},
+        {"indicator_id": "fresh_per_1000", "area": "supply",
+         "indicator": "Fresh-food shops per 1,000 residents", "unit": "per 1,000",
+         "year": "2026", "level": "comune", "comparability": "C", "better": "",
+         "source_title": "This project, fresh-food tab (OSM + Overture Maps + ISTAT)",
+         "source_url": "#fresh", "locator": "",
+         "note": "Supermarkets, greengrocers, butchers, fishmongers and markets; "
+                 f"OSM alone gives {city['fresh_per_1000_osm_only']:.2f}.",
+         "values": [{"place": "Palermo", "city": "Palermo",
+                     "value": round(city["fresh_per_1000"], 2), "raw": ""}]},
+    ]
+    return rows + ours
+
+
 def limits(meta: dict, check: dict | None) -> list[str]:
     out = []
     if check:
@@ -121,6 +158,8 @@ def main() -> int:
     ap.add_argument("--demo", action="store_true")
     ap.add_argument("--dir", type=Path)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--city-indicators", type=Path,
+                    default=ROOT / "config" / "city_indicators.csv")
     ap.add_argument("--check-results", type=Path,
                     default=PROC / "overture_compare" / "overture_check_results.json")
     a = ap.parse_args()
@@ -143,6 +182,9 @@ def main() -> int:
     if meta.get("food_aid"):
         meta["limits"]["aid"] = aid_limits(meta["food_aid"], meta)
     meta["sources"] = SOURCES
+    if not a.demo and a.city_indicators.exists():
+        meta["city_level"] = city_level(dashboard.load_city_indicators(a.city_indicators), city)
+        meta["limits"]["city"] = CITY_LIMITS
 
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(dashboard.render_html(gj, city, meta, TEMPLATE), encoding="utf-8")

@@ -73,6 +73,26 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .tip { font-size: 12.5px; }
 .panel[hidden] { display: none; }
 .leaflet-popup-content .note { color: #555555; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+.card h3 { font-size: 14.5px; margin: 0 0 2px; font-weight: 620; }
+.card .meta { color: var(--text-2); font-size: 12px; margin-bottom: 8px; }
+.card .big { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.card .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px;
+               border: 1px solid var(--rule); color: var(--text-2); margin-left: 6px;
+               vertical-align: middle; }
+.cbar { display: grid; grid-template-columns: 150px 1fr 92px; gap: 8px; align-items: center;
+        font-size: 12.5px; padding: 2px 0; }
+.cbar .track { position: relative; height: 12px; }
+.cbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0;
+              background: var(--text-2); opacity: .45; }
+.cbar.pa .fill { background: var(--accent); opacity: 1; }
+.cbar.pa .lab { font-weight: 650; }
+.cbar.ref .lab { font-style: italic; color: var(--text-2); }
+.cbar .val { text-align: right; font-variant-numeric: tabular-nums; }
+.card .src { font-size: 12px; color: var(--text-2); margin-top: 8px; }
+.card .src a { color: var(--accent); }
+.others { font-size: 13px; color: var(--text-2); margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -86,7 +106,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 </header>
 
 <main>
-<section class="panel">
+<section class="panel" id="mappanel">
   <div class="kpis" id="kpis"></div>
 
   <div class="controls">
@@ -113,6 +133,14 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 
   <h2>How to read it, and its limits</h2>
   <ul class="limits" id="limits"></ul>
+</section>
+<section class="panel" id="citypanel" hidden>
+  <p class="sub" style="margin-top:16px">Palermo next to Milano, Torino, Roma and Bari on 2-3
+    public indicators for each of the six areas of the Milan Urban Food Policy Pact.
+    Palermo is the blue bar.</p>
+  <div id="citycards"></div>
+  <h2>How to read it, and its limits</h2>
+  <ul class="limits" id="citylimits"></ul>
 </section>
 </main>
 
@@ -244,7 +272,7 @@ const THEMES = {
       ["n_aid_meals", "Other points", v => num(v)], ["aid_per_10k", "Per 10,000", v => num(v, 1)]]
   }
 };
-const PLANNED = ["City level, 6 MUFPP areas"];
+const PLANNED = DATA.meta.city_level ? [] : ["City level, 6 MUFPP areas"];
 
 const feats = DATA.geojson.features;
 const city = DATA.city, meta = DATA.meta;
@@ -268,9 +296,15 @@ function drawTabs() {
   tabs.innerHTML = Object.entries(THEMES).map(([k, t]) => avail.includes(k)
       ? `<button data-k="${k}" class="${k === theme ? "on" : ""}">${t.tab}</button>`
       : `<button disabled>${t.tab} <small>(in preparation)</small></button>`).join("") +
+    (meta.city_level ? `<button data-k="city" class="${theme === "city" ? "on" : ""}">City level, 6 MUFPP areas</button>` : "") +
     PLANNED.map(t => `<button disabled>${t} <small>(in preparation)</small></button>`).join("");
   tabs.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => {
-    theme = b.dataset.k; cur = THEMES[theme].inds[0]; drawTabs(); drawTheme(); });
+    theme = b.dataset.k; drawTabs();
+    const isCity = theme === "city";
+    document.getElementById("mappanel").hidden = isCity;
+    document.getElementById("citypanel").hidden = !isCity;
+    if (isCity) { drawCity(); return; }
+    cur = THEMES[theme].inds[0]; drawTheme(); map.invalidateSize(); });
 }
 
 const sel = document.getElementById("ind");
@@ -394,6 +428,45 @@ function drawTheme() {
 
 document.getElementById("foot").innerHTML = (meta.sources || []).join(" &middot; ") +
   `<br>Built ${meta.date} from the repository's scripts.` + (meta.synthetic_demo ? " <b>SYNTHETIC DEMO DATA, not Palermo.</b>" : "");
+// city level: one card per indicator, Palermo highlighted, grouped by MUFPP area
+const AREAS = [["governance", "Governance"], ["diets", "Sustainable diets and nutrition"],
+  ["equity", "Social and economic equity"], ["production", "Food production"],
+  ["supply", "Food supply and distribution"], ["waste", "Food waste"]];
+const COMP = {A: "same source and level, 5 cities", B: "regional level only", C: "Palermo only"};
+const h = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmtv = (v, u, d) => num(v, d) + (u.startsWith("%") ? "%" : "");
+const decs = r => Math.min(2, Math.max(...r.values.map(v => (String(v.value).split(".")[1] || "").length)));
+let cityDone = false;
+function drawCity() {
+  if (cityDone) return; cityDone = true;
+  const L = meta.city_level;
+  document.getElementById("citycards").innerHTML = AREAS.map(([k, title]) => {
+    const inds = L.filter(r => r.area === k);
+    const extra = k === "governance"
+      ? '<p class="others">Adopted food policy and food council: from the policy matrix of the four cities (in progress). None has been found for Palermo so far.</p>'
+      : "";
+    return `<h2>${title}</h2>${extra}<div class="cards">` + inds.map(r => {
+      const pa = r.values.find(v => v.city === "Palermo"), d = decs(r);
+      const max = Math.max(...r.values.map(v => v.value), 1e-9);
+      const bars = r.values.length > 1 ? r.values.map(v => {
+        const lab = v.city && v.place !== v.city ? `${h(v.place)} <span class="note">(${h(v.city)})</span>` : h(v.place);
+        return `<div class="cbar ${v.city === "Palermo" ? "pa" : ""} ${v.city ? "" : "ref"}" title="${h(v.raw)}">
+          <span class="lab">${lab}</span><span class="track"><span class="fill" style="width:${(100 * v.value / max).toFixed(1)}%"></span></span>
+          <span class="val">${fmtv(v.value, r.unit, d)}</span></div>`; }).join("") : "";
+      const better = r.better ? ` &middot; ${r.better === "higher" ? "higher" : "lower"} is better` : "";
+      const unit = r.unit.startsWith("%") ? (r.unit === "%" ? "" : r.unit.slice(1).trim()) : r.unit;
+      const src = r.source_url.startsWith("#") ? h(r.source_title)
+        : `<a href="${h(r.source_url)}" target="_blank" rel="noopener">${h(r.source_title)}</a>`;
+      return `<div class="card"><h3>${h(r.indicator)}</h3>
+        <div class="meta">${h(r.year)} &middot; ${h(r.level === "region" ? "region" : "comune")}${better}<span class="badge">${COMP[r.comparability]}</span></div>
+        <div><span class="big">${fmtv(pa.value, r.unit, d)}</span> <span class="note">${h(unit)} ${pa.place !== "Palermo" ? "(" + h(pa.place) + ")" : "Palermo"}${pa.raw ? " &middot; " + h(pa.raw) : ""}</span></div>
+        ${bars}
+        <div class="src">${h(r.note)}<br>Source: ${src}${r.locator ? " &middot; " + h(r.locator) : ""}</div></div>`;
+    }).join("") + "</div>";
+  }).join("");
+  document.getElementById("citylimits").innerHTML = ((meta.limits || {}).city || []).map(x => `<li>${x}</li>`).join("");
+}
+
 drawTabs(); drawTheme();
 </script>
 </body>
