@@ -46,9 +46,11 @@ def canteen_limits(c: dict) -> list[str]:
     return [
         f"Source: Ministry of Education open data, school year {c['year']}, state schools "
         "only. Municipal and private (paritarie) schools are not included.",
-        "Tempo pieno (40 hours a week) includes lunch at school, so it measures a canteen "
-        "service actually used. The canteen-space indicator only says that a building has "
-        "a canteen room, as declared by the school; it does not say meals are served.",
+        "Tempo pieno (40 hours a week) includes the lunch period, so it is the closest "
+        "open-data proxy for pupils who eat at school; the meal itself is a separate service, "
+        "and some pupils on shorter timetables also eat at school. The canteen-space "
+        "indicator only says that a building has a canteen room, as declared by the school; "
+        "it does not say meals are served.",
         f"{100 * c['pupils_primary_canteen_unknown'] / c['pupils_primary']:.0f}% of primary "
         "pupils are in schools with no record of their spaces: they are left out of the "
         "canteen-space share.",
