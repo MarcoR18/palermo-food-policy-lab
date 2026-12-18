@@ -61,7 +61,7 @@ and per document: this correction rate is the reliability figure published with 
 
 Corrections: 4 wrong indicators, 2 quotes cut before the words that tie them to the indicator,
 1 measure saying more than its quote. Every `low` row was corrected or removed, so `low` rows
-are worth flagging to the reviewer first. Rules fixed during the review: a measure acting on a
+are discarded from Torino on (decision 39). Rules fixed during the review: a measure acting on a
 quantitative indicator (people, households, kg) counts even without the figure; a wrong
 indicator is `da correggere`, not `da eliminare`; wording slips in `measure` are noted but do not
 count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extraction_v0.3.csv`
@@ -71,8 +71,10 @@ count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extract
 
 * Coverage differs by city (Milano 10 documents, Bari 7 listed, Roma 6, Torino 4); more pages give more
   rows mechanically.
-* Documents are snapshots (dates in the manifest); a `planned` row says nothing about later
+* Documents are snapshots (dates in the manifest); a `committed` row says nothing about later
   implementation.
 * Indicators are in English, documents in Italian: the mapping is a judgement, kept visible in
   `confidence` and `note`.
 * One extractor (an LLM) and one reviewer (the author): no inter-rater agreement.
+* `low`-confidence rows are discarded unreviewed (decision 39): Torino 5 of 40. Some real
+  measures may be lost; the discarded rows stay in `*_checked.csv` and can be reviewed later.

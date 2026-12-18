@@ -9,6 +9,7 @@
 doc_id, PDF page, exact quote), checks every quote against the cited page and writes
 `<name>_checked.csv` and `<name>_review.xlsx` next to it. The review sheet has an empty yellow
 `verdict` column (corretta / da correggere / da eliminare) for the human reviewer.
+Rows with confidence `low` stay in the checked CSV but are left out of the sheet (decision 34).
 
 `score` reads the filled sheet and prints the correction rate per city and overall: the
 reliability figure reported for the matrix.
@@ -87,9 +88,12 @@ def cmd_check(path: Path) -> pd.DataFrame:
     checked.to_csv(out_csv, index=False, encoding="utf-8")
     titles = {int(i["id"]): f"{i['category']}: {i['title']}" for i in ind}
     out_xlsx = path.with_name(path.stem + "_review.xlsx")
-    write_review_sheet(checked, titles, out_xlsx)
+    # decision 34: low-confidence rows never reach the reviewer (Milano pilot: 0/6 correct)
+    low = checked.confidence.str.strip().str.lower().eq("low")
+    write_review_sheet(checked[~low], titles, out_xlsx)
     n, ok = len(checked), int(checked.checks_passed.sum())
     print(f"{n} rows, {ok} pass all checks, {n - ok} flagged")
+    print(f"{int(low.sum())} low-confidence rows discarded, {int((~low).sum())} in review sheet")
     for r in checked[~checked.checks_passed].itertuples():
         print(f"  {r.row_id} {r.doc_id} p.{r.page}: {r.issues}")
     print(f"-> {out_csv.relative_to(ROOT)}\n-> {out_xlsx.relative_to(ROOT)}")
