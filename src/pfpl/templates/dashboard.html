@@ -177,10 +177,10 @@ const IND = {
     note: "OSM shops plus Overture-only shops weighted by their measured precision. Darker = fewer shops."
   },
   share_tempo_pieno: {
-    label: "Primary pupils in tempo pieno (school lunch included)",
+    label: "Primary pupils in full-time schooling (tempo pieno, 40 h/week incl. lunch period)",
     fmt: pct, breaks: [0.20, 0.10, 0.05, 0.01], worseHigh: false,
     classes: ["20% or more", "10-20%", "5-10%", "1-5%", "< 1%"],
-    note: "State primary schools located in the quartiere, school year 2024/25. Darker = fewer pupils with school lunch."
+    note: "State primary schools located in the quartiere, school year 2024/25. Darker = fewer pupils in tempo pieno."
   },
   share_pupils_canteen_space: {
     label: "Primary pupils in schools with a canteen room",
@@ -234,7 +234,7 @@ const THEMES = {
   canteens: {
     tab: "School canteens", inds: ["share_tempo_pieno", "share_pupils_canteen_space"],
     kpis: c => [
-      [pct(c.share_tempo_pieno), "of state primary pupils are in tempo pieno, with lunch at school"],
+      [pct(c.share_tempo_pieno), "of state primary pupils are in full-time schooling (tempo pieno)"],
       [pct(c.share_pupils_canteen_space), "of primary pupils (with data) are in a school with a canteen room"],
       [num(c.pupils_primary), `pupils in ${c.n_primary_schools} state primary schools, school year 2024/25`],
       [pct(c.share_infanzia_canteen_space), `of ${c.n_infanzia_schools} state pre-primary schools (with data) have a canteen room`]],
