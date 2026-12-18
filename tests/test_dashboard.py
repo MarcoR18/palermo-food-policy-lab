@@ -204,7 +204,8 @@ def test_policy_matrix_panel_reads_only_reviewed_cities(tmp_path):
     cfg = ROOT / "config"
     m = d.load_policy_matrix(cfg / "matrix_reviewed.csv", cfg / "mufpp_indicators.yaml",
                              ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv", ROOT)
-    assert [c["city"] for c in m["cities"]] == ["Milano"]
+    listed = pd.read_csv(cfg / "matrix_reviewed.csv").city.tolist()
+    assert [c["city"] for c in m["cities"]] == listed and "Milano" in listed
     assert {r["area"] for r in m["rows"]} <= set(d.MUFPP_AREAS)
     assert all(r["quote"] and r["url"].startswith("https://") for r in m["rows"])
     assert all(r["url"].endswith(f"#page={r['page']}") for r in m["rows"])

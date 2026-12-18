@@ -32,9 +32,11 @@ def normalize(s: str) -> str:
     """Lower-case text with unified quotes, no line-end hyphenation, single spaces."""
     s = unicodedata.normalize("NFKC", s or "").translate(_QUOTES).replace("­", "")
     s = re.sub(r"(\w) ?-\s*\n\s*(\w)", r"\1\2", s)  # line-end hyphenation
-    s = re.sub(r"(\w) - (\w)", r"\1\2", s)  # same, after the PDF reader joined lines
     s = re.sub(r"\s+'", "'", s)  # "L 'acqua" in some PDF text layers
-    return re.sub(r"\s+", " ", s).strip().lower()
+    s = re.sub(r"\s+", " ", s).strip().lower()
+    # "Co - mune" after the reader joined lines; applied to quote and page alike, so a real
+    # dash ("quotidiana - 32") is joined on both sides and still matches
+    return re.sub(r"(\w) - (\w)", r"\1\2", s)
 
 
 def quote_score(quote: str, page_text: str) -> float:
