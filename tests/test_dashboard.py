@@ -148,3 +148,29 @@ def test_food_aid_distance_by_quartiere():
     assert t.loc["A", "dist_aid_m"] == pytest.approx((1500 * 100 + 200 * 300) / 400)
     assert t.loc["B", "share_far_aid"] == 0
     assert t.loc["city", "share_far_aid"] == pytest.approx(100 / 450)
+
+
+def test_school_street_name_fallback():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gs", ROOT / "scripts" / "geocode_schools.py")
+    gs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gs)
+    assert gs.name_key("Via C. FEDERICO") == ("via federico", ["federico"], ["c"])
+    assert gs.name_key("VIA F.P. E G.B. PALAZZOTTO")[1:] == (["palazzotto"], ["f", "p", "g", "b"])
+    assert gs.name_key("Via Z/S 10") is None
+    words, ini = ["federico"], ["c"]
+    assert gs.name_matches("Via Conte Federico", words, ini)
+    assert not gs.name_matches("Via Re Federico", words, ini)
+    assert not gs.name_matches("Via Basile", ["basile"], ["c"])     # initial with no first name
+    assert gs.name_matches("Piazza Santa Maria di Gesù", ["santa", "maria", "gesu"], [])
+
+    def hit(name):
+        return {"lat": "38.1", "lon": "13.3", "name": name, "address": {"city": "Palermo"}}
+
+    cache = {"q:via emiro": [hit("Via Eugenio l'Emiro"), hit("Via Emiro Giafar")],
+             "q:via giorgi": [hit("Via Ferdinando Di Giorgi"), hit("Via Enrica di Giorgi")]}
+    assert gs.search_name("Via E. EMIRO", cache, 0)["name"] == "Via Eugenio l'Emiro"
+    assert gs.search_name("Via F. DI GIORGI", cache, 0)["name"] == "Via Ferdinando Di Giorgi"
+    cache["q:via emiro"].append(hit("Via Eduardo Emiro"))           # two fits: skip
+    assert gs.search_name("Via E. EMIRO", cache, 0) is None

@@ -99,7 +99,9 @@ def test_geocode_script_uses_cache_and_street_fallback(mim, tmp_path, monkeypatc
             return self.hits
 
     def fake_get(url, params=None, **kw):
-        calls.append(params["street"])
+        calls.append(params.get("street") or params["q"])
+        if "q" in params:                                         # name-only fallback
+            return Resp([])
         if params["street"] == "1 Via Roma":
             return Resp([{"lat": "38.1", "lon": "13.3", "type": "house",
                           "address": {"house_number": "1"}}])

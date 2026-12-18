@@ -41,6 +41,8 @@ SOURCES = [
 def canteen_limits(c: dict) -> list[str]:
     located = c["pupils_primary_located"] / c["pupils_primary"]
     house = c["precision"].get("house", 0)
+    street = c["precision"].get("street", 0) + c["precision"].get("street_name", 0)
+    none = c["precision"].get("none", 0)
     return [
         f"Source: Ministry of Education open data, school year {c['year']}, state schools "
         "only. Municipal and private (paritarie) schools are not included.",
@@ -51,9 +53,12 @@ def canteen_limits(c: dict) -> list[str]:
         "pupils are in schools with no record of their spaces: they are left out of the "
         "canteen-space share.",
         f"Schools were placed on the map from their address with OpenStreetMap's Nominatim: "
-        f"{house} of {c['n_schools']} at house-number level, the others at street level or "
-        f"not found; {100 * located:.0f}% of primary pupils are in located schools. "
-        "Schools not located count only in the city figure.",
+        f"{house} of {c['n_schools']} at house-number level, {street} on the right street "
+        f"(a point that can be a few hundred metres from the school), {none} not found; "
+        f"{100 * located:.0f}% of primary pupils are in located schools. Schools not "
+        "located count only in the city figure.",
+        "Most quartieri have 1 to 13 state primary schools, so one school can move a "
+        "quartiere's share by tens of points: read the map as a pattern, not as a ranking.",
         "Pupils are counted where the school is, not where they live.",
     ]
 
