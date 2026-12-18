@@ -180,7 +180,8 @@ def test_city_indicators_complete_and_sourced(tmp_path):
     from pfpl import dashboard as d
 
     rows = d.load_city_indicators(ROOT / "config" / "city_indicators.csv")
-    assert {r["area"] for r in rows} == set(d.MUFPP_AREAS)
+    # governance has no card: its status comes from the policy matrix (decision 38)
+    assert {r["area"] for r in rows} == set(d.MUFPP_AREAS) - {"governance"}
     for r in rows:
         assert r["source_url"].startswith("https://")
         if r["comparability"] == "A":
@@ -191,7 +192,7 @@ def test_city_indicators_complete_and_sourced(tmp_path):
     p.write_text(no_bari, encoding="utf-8")
     with pytest.raises(ValueError, match="marked A"):
         d.load_city_indicators(p)
-    url = "https://www.milanurbanfoodpolicypact.org/milan-pact-awards/2025/"
+    url = rows[0]["source_url"]
     p.write_text(bad[0] + "\n" + bad[1].replace(url, ""), encoding="utf-8")
     with pytest.raises(ValueError, match="empty"):
         d.load_city_indicators(p)
