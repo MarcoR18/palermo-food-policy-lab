@@ -584,7 +584,7 @@ function runSearch() {
   if (!ids.length) {
     out.innerHTML = "";
     st.textContent = info.out_of_scope.length && !c
-      ? `The documents cover Milano, Torino, Roma, Bari and the MUFPP; nothing about ${info.out_of_scope.join(", ")}. For Palermo see the other tabs.`
+      ? `The documents cover Milano, Torino, Roma, Bari and the MUFPP; nothing about ${info.out_of_scope.map(x => x[0].toUpperCase() + x.slice(1)).join(", ")}. For Palermo see the other tabs.`
       : "No passage contains these words. Try other words, for example the ones a council act would use.";
     return;
   }
