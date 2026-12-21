@@ -27,6 +27,8 @@ page-level match ±1 page, 2026-12-15):
 The small reranker gains Q002, Q003 and Q031 in the top 5 and loses none (sign test p = 0.25:
 consistent, not conclusive with n = 36). The large one reaches the same coverage, ranks the
 gold page first less often, loses Q013 and is 18 times slower. The author chose the small one.
+With the exact page only (no ±1 tolerance) the default still finds the gold page in the top 5
+for 31 of 36 (recomputed from the saved run on 2026-12-21).
 Both models were fixed before the run, but the choice was made on these items, so its numbers
 are slightly optimistic.
 
@@ -42,6 +44,7 @@ extra; wrong = false, off-topic, wrong number or a refusal where an answer exist
 | right page cited (automatic) | 24 | 26 |
 | refusals on answerable items | 3 | 3 |
 | **8 unanswerable items refused** | **8/8** | **8/8** |
+| of which by the model (the other 2 by the out-of-scope city rule) | 6/6 | 6/6 |
 | median seconds per question | 106 | 98 |
 
 Grades: [`results/qwen2.5-7b_v1_human_grades.csv`](results/qwen2.5-7b_v1_human_grades.csv),

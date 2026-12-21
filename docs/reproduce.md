@@ -149,7 +149,7 @@ source link and the table or page it was read from, is in [`config/city_indicato
 Roma and Bari are shown only where the same source gives the same figure at the same level
 (9 indicators); two are regional (ISS OKkio, PASSI) and two are this project's own
 Palermo-only figures. `python scripts/city_tempo_pieno.py` recomputes the school figures.
-Under each area, "What the other cities do" lists the measures of the MUFPP matrix
+Under each area, "What the other cities' policy documents say" lists the measures of the MUFPP matrix
 (measure, quote, document page) for the cities whose extraction the author has reviewed;
 a city is added by listing its reviewed file in
 [`config/matrix_reviewed.csv`](../config/matrix_reviewed.csv).

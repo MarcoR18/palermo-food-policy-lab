@@ -73,10 +73,12 @@ def by_quartiere(points: gpd.GeoDataFrame, polys: gpd.GeoDataFrame, city_id: str
 
 
 def section_distance(G, sec: gpd.GeoDataFrame, points: gpd.GeoDataFrame, acfg,
-                     id_col: str = "zone_id") -> pd.Series:
+                     id_col: str = "zone_id", far_m: float | None = None
+                     ) -> pd.Series | pd.DataFrame:
     """Population-weighted mean walking distance (m, censored at the cutoff) from each
     census section to the nearest point, on the same network and origins as the
-    fresh-food analysis."""
+    fresh-food analysis. With ``far_m``, a DataFrame with that distance (``d``) and the
+    share of the section's residents whose own walk is above ``far_m`` (``far``)."""
     from pfpl import access
 
     H = access.simple_walk_graph(G)
@@ -87,29 +89,43 @@ def section_distance(G, sec: gpd.GeoDataFrame, points: gpd.GeoDataFrame, acfg,
     src = pts.join(access.snap(pts.geometry, nodes))[["node", "snap_m"]]
     dist = access.nearest_distance(H, src, acfg.cutoff_m)
     d = (origins["node"].map(dist).astype(float) + origins["snap_m"]).fillna(acfg.cutoff_m)
-    return (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
+    mean = (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
+    if far_m is None:
+        return mean
+    far = ((d > far_m) * origins["w"]).groupby(origins[id_col]).sum()
+    return pd.DataFrame({"d": mean, "far": far})
 
 
-def distance_by_quartiere(sec: pd.DataFrame, dist: pd.Series, zone_field: str,
-                          far_m: float, min_population: int, city_id: str,
+def distance_by_quartiere(sec: pd.DataFrame, dist: pd.Series | pd.DataFrame,
+                          zone_field: str, far_m: float, min_population: int, city_id: str,
                           id_col: str = "zone_id") -> pd.DataFrame:
     """Per quartiere (and city): population-weighted mean walk to the nearest food-aid
-    point (``dist_aid_m``) and share of all residents living in sections with at least
-    ``min_population`` people whose mean walk is above ``far_m`` (``share_far_aid``)."""
+    point (``dist_aid_m``) and share of residents beyond ``far_m`` (``share_far_aid``).
+
+    ``dist`` is either the Series of section mean walks, and the share counts residents
+    of sections with at least ``min_population`` people whose mean walk is above
+    ``far_m``; or the DataFrame of ``section_distance(..., far_m=...)``, and the share
+    counts residents whose own walk is above ``far_m``."""
     df = pd.DataFrame(sec.drop(columns="geometry", errors="ignore")).copy()
     df[id_col] = df[id_col].astype(str)
     df[zone_field] = df[zone_field].astype(str)
     df = df.set_index(id_col)
-    df["d"] = dist.reindex(df.index)
-    df = df[df["d"].notna()]
-    pop = df["pop_total"].fillna(0)
-    far = (df["d"] > far_m) & (pop >= min_population)
+    if isinstance(dist, pd.DataFrame):
+        df["d"] = dist["d"].reindex(df.index)
+        df = df[df["d"].notna()]
+        far = dist["far"].reindex(df.index).fillna(0.0)
+    else:
+        df["d"] = dist.reindex(df.index)
+        df = df[df["d"].notna()]
+        pop = df["pop_total"].fillna(0)
+        far = ((df["d"] > far_m) & (pop >= min_population)).astype(float)
 
     def summ(g: pd.DataFrame) -> dict:
         p = g["pop_total"].fillna(0)
         tot = float(p.sum())
         return {"dist_aid_m": float((g["d"] * p).sum() / tot) if tot else float("nan"),
-                "share_far_aid": float(p[far.loc[g.index]].sum() / tot) if tot else float("nan")}
+                "share_far_aid": float((p * far.loc[g.index]).sum() / tot) if tot
+                else float("nan")}
 
     rows = [{"quartiere_id": z, **summ(g)} for z, g in df.groupby(zone_field)]
     rows.append({"quartiere_id": city_id, **summ(df)})

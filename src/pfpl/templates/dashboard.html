@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Palermo food system: where is the city uncovered?</title>
+<title>Palermo food system: where does the city fall short?</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -105,7 +105,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 </head>
 <body>
 <header>
-  <h1>Where is Palermo's food system uncovered?</h1>
+  <h1>Where does Palermo's food system fall short?</h1>
   <p class="sub">Indicators from open data for Palermo's 25 quartieri and the whole city, part of the
     <a href="https://github.com/MarcoR18/palermo-food-policy-lab">Palermo Food Policy Lab</a>.
     The tab "City level, 6 MUFPP areas" puts Palermo's figures next to what Milano, Torino,
@@ -170,7 +170,7 @@ const IND = {
     fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
     classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
     band: ["low_access_p05", "low_access_p95"],
-    note: "Share of residents living in census sections where the average walk to the nearest supermarket, greengrocer, butcher/fishmonger or market is above 1 km. Line = 5th-95th percentile band."
+    note: "Share of residents whose walk on the street network to the nearest supermarket, greengrocer, butcher/fishmonger or market is above 1 km (residents spread evenly over the streets of their census section). Line = 5th-95th percentile band."
   },
   dist_fresh_m: {
     label: "Average walk to the nearest fresh-food shop",
@@ -201,7 +201,7 @@ const IND = {
     fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
     classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
     band: ["share_far_aid", "share_far_aid_strict"],
-    note: "Share of residents living in census sections where the average walk on the street network is above 1 km to the nearest site that distributes EU food aid or other listed point. Line = up to the value without the sites placed only on long streets. Dots = the sites; click one for its source."
+    note: "Share of residents whose walk on the street network is above 1 km to the nearest site that distributes EU food aid or other listed point. Line = up to the value without the sites placed only on long streets. Dots = the sites; click one for its source."
   },
   dist_aid_m: {
     label: "Average walk to the nearest food-aid point",
@@ -261,7 +261,7 @@ const THEMES = {
     kpis: c => {
       const f = meta.food_aid || {};
       return [[num(f.n_parcels_listed), "sites distributing EU food aid in the Ministry of Labour list (February 2024)"],
-        [pct(c.share_far_aid), `of residents live in census sections where the average walk to the nearest food-aid point is above 1 km (up to ${pct(c.share_far_aid_strict)} without the less precise sites)`],
+        [pct(c.share_far_aid), `of residents walk more than 1 km to the nearest food-aid point (up to ${pct(c.share_far_aid_strict)} without the less precise sites)`],
         [num(c.dist_aid_m) + " m", "average walk to the nearest food-aid point"],
         [num(f.n_meals), "canteens and other services named in other public documents (hand list)"]];
     },
@@ -387,7 +387,7 @@ function bars() {
   const rows = all.filter(p => ok(p[cur])).sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur])
     .concat(all.filter(p => !ok(p[cur])));
   const max = Math.max(...rows.filter(p => ok(p[cur])).map(p => s.band ? p[s.band[1]] : p[cur])) || 1;
-  const cityLine = `<div class="note" style="margin:4px 0 6px">Ranked from least to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
+  const cityLine = `<div class="note" style="margin:4px 0 6px">Worst to best covered. Palermo: ${s.fmt(city[cur])}</div>`;
   document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
     const v = ok(p[cur]) ? p[cur] : 0;
     const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";
@@ -453,14 +453,14 @@ function others(area) {
   const per = CITIES_O.filter(c => done.includes(c)).map(c => {
     const rs = rows.filter(r => r.city === c).sort((a, b) => a.indicator_id - b.indicator_id);
     const li = rs.map(r => {
-      const doc = `${h(r.doc_title)}, p. ${r.page}`;
+      const doc = `${h(r.doc_title)}${r.doc_year ? ` (${h(r.doc_year)})` : ""}, p. ${r.page}`;
       const link = r.url.startsWith("https://") ? `<a href="${h(r.url)}" target="_blank" rel="noopener">${doc}</a>` : doc;
       return `<li><b>${h(r.measure)}</b>${r.status !== "committed" ? ` <span class="badge">${h(r.status)}</span>` : ""}
         <q>${h(r.quote)}</q><div class="src">${link} &middot; MUFPP indicator ${r.indicator_id}: ${h(r.indicator)}</div></li>`;
     }).join("");
     return `<h4>${h(c)} (${rs.length})</h4>` + (li ? `<ul>${li}</ul>` : '<p class="others">No measure found in the documents reviewed.</p>');
   }).join("");
-  return `<details class="oc"><summary>What the other cities do: ${rows.length} measure${rows.length === 1 ? "" : "s"} from ${done.join(", ")}</summary>${per}${wait}</details>`;
+  return `<details class="oc"><summary>What the other cities' policy documents say: ${rows.length} measure${rows.length === 1 ? "" : "s"} from ${done.join(", ")}</summary>${per}${wait}</details>`;
 }
 const CITIES_O = ["Milano", "Torino", "Roma", "Bari"];
 let cityDone = false;

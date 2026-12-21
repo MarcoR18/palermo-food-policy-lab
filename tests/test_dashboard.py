@@ -70,6 +70,43 @@ def test_fresh_food_table_bounds_and_city_row():
     assert city.low_access_osm_only == pytest.approx(base.loc[0, "share_pop_low_access"])
 
 
+def test_fresh_food_per_resident_adds_up():
+    s = _sections()
+    acfg = access.AccessConfig.from_yaml(ROOT / "config" / "access.yaml")
+    extra = gpd.GeoDataFrame(geometry=[Point(synthetic.X0 + 1700, synthetic.Y0 + 1600)],
+                             crs=synthetic.CRS)
+    rng = np.random.default_rng(0)
+    masks = {"osm_only": np.array([False]), "all": np.array([True])}
+    masks.update({f"draw_{i:02d}": rng.random(1) < 0.5 for i in range(20)})
+    dist = overture.section_distances_with_extra(synthetic.grid_graph(), s, synthetic.outlets(),
+                                                 extra, acfg, masks, far_m=acfg.low_access_m)
+    far = [c for c in dist.columns if c.startswith("far_")]
+    assert len(far) == len(masks) and dist[far].ge(0).all().all() and dist[far].le(1).all().all()
+    t = dashboard.fresh_food_by_quartiere(
+        s, dist, "Q", acfg.low_access_m, acfg.min_population,
+        pd.Series({"Q01": 3, "Q02": 0}), pd.Series({"Q01": 0, "Q02": 1}), 0.5).set_index(
+        "quartiere_id")
+    q = t.drop(dashboard.CITY_ID)
+    city = t.loc[dashboard.CITY_ID]
+    # the central value is a mean over draws, so quartiere values add up to the city one
+    for col in ("low_access", "low_access_osm_only", "dist_fresh_m"):
+        assert (q[col] * q.pop_total).sum() / q.pop_total.sum() == pytest.approx(city[col])
+    assert city.low_access_all <= city.low_access <= city.low_access_osm_only
+
+
+def test_food_aid_distance_per_resident():
+    from pfpl import food_aid
+
+    sec = pd.DataFrame({"zone_id": ["s1", "s2"], "Q": ["A", "B"], "pop_total": [100, 300]})
+    dist = pd.DataFrame({"d": [900.0, 200.0], "far": [0.4, 0.0]}, index=["s1", "s2"])
+    t = food_aid.distance_by_quartiere(sec, dist, "Q", 1000, 20, "city").set_index(
+        "quartiere_id")
+    # a section whose mean walk is under 1 km still counts its residents beyond 1 km
+    assert t.loc["A", "share_far_aid"] == pytest.approx(0.4)
+    assert t.loc["city", "share_far_aid"] == pytest.approx(40 / 400)
+    assert t.loc["city", "dist_aid_m"] == pytest.approx((900 * 100 + 200 * 300) / 400)
+
+
 def test_render_html_inlines_data_safely(tmp_path):
     tpl = tmp_path / "t.html"
     tpl.write_text("<script>const DATA = /*__DATA__*/null;</script>", encoding="utf-8")

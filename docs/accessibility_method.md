@@ -36,6 +36,9 @@ run_accessibility.py         ->  data/processed/access/  (indicators, QA report,
    * `vulnerable`: share of residents aged 65+ in the top quartile of sections;
    * `food_desert` = `low_access` AND `vulnerable`.
    The label is "potential": it is a screening rule on open data, not a field diagnosis.
+   The dashboard and README report a different, per-resident figure (decision 41): the share
+   of residents whose own walk is above 1 km, with residents spread evenly over the origins
+   (street nodes) of their section. The section rule above stays for labelling sections.
 6. **Quartieri.** Population-weighted aggregation through `zone_crosswalk.csv`
    (`overlap_share` scales the section population when a section straddles two quartieri).
 

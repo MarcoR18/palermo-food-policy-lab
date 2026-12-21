@@ -109,8 +109,9 @@ The 0.3–0.5 band scoring above 0.5–0.7 is noise from small numbers (9 places
 | small grocery | 102 | 254 | 29% |
 | specialty (organic, frozen) | 2 | 26 | 7% |
 
-**Low-access population share** (walking distance > 1 km to the nearest healthy/fresh
-outlet), recomputed on the walking network after adding Overture-only healthy/fresh places:
+**Low-access population share** (section rule: residents of sections whose mean walking
+distance > 1 km to the nearest healthy/fresh outlet; the dashboard now counts per resident,
+decision 41), recomputed on the walking network after adding Overture-only healthy/fresh places:
 
 | outlets used | low-access share |
 |---|---:|
