@@ -1,6 +1,6 @@
 # Lightweight dependency set for continuous integration (GitHub Actions).
 # Same as requirements.txt minus the heavy/optional parts that the tests never load:
-# sentence-transformers (pulls PyTorch, ~GBs) and jupyterlab.
+# sentence-transformers (pulls PyTorch, ~GBs).
 geopandas>=1.0
 pyogrio>=0.9
 shapely>=2.0

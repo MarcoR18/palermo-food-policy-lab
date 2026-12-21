@@ -1,5 +1,11 @@
 # OSM completeness audit: method, metrics, limits
 
+**Status: designed and coded, not run.** The author replaced the full count with the automatic
+comparison against Overture Maps and a manual check of 20 of these 38 sections, limited to the
+places Overture has and OSM lacks (decision 27, results in
+[`overture_compare.md`](overture_compare.md)). The scripts below still work if someone wants
+the full audit, e.g. to measure the shops missing from both sources.
+
 The walking-access results count only the food outlets mapped in OpenStreetMap (572 in
 Palermo at the first run, about 0.9 per 1,000 residents). Missing shops make distances look
 longer than they are, so the low-access share is an upper bound. This audit measures how

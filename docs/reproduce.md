@@ -20,7 +20,7 @@ by the scripts; nothing proprietary is needed.
 │   ├── raw/osm/                    # Overpass downloads (git-ignored)
 │   ├── raw/istat/                  # ISTAT census-section files (git-ignored)
 │   ├── raw/docs/                   # corpus_manifest.csv (versioned) + policy PDFs (git-ignored)
-│   ├── external/                   # other open data (e.g. Comune di Palermo quartieri)
+│   ├── external/                   # optional zone polygons (prepare_istat_sections.py --zones)
 │   └── processed/                  # analysis-ready outputs
 ├── docs/
 │   ├── decisions.md                # short design-decision log
@@ -32,9 +32,11 @@ by the scripts; nothing proprietary is needed.
 │   ├── data_sources.md             # sources, licences, known limits
 │   └── reproduce.md                # this file
 ├── eval/
-│   ├── rag_eval_set.template.csv   # 44 questions (36 answerable, 8 unanswerable)
-│   └── README.md                   # column spec, workflow, metrics
-├── notebooks/                      # exploration only
+│   ├── rag_eval_set.csv            # 44 test questions with gold answers (36 answerable, 8 unanswerable)
+│   ├── dev_questions.txt           # questions for prompt wording only, never scored
+│   ├── results/                    # the author's grades of the 7B answers, error diagnosis
+│   ├── mufpp/                      # MUFPP extraction rows, review sheets and reviewed rows
+│   └── README.md                   # how the set was built, results, limits
 ├── schemas/
 │   ├── istat_population_by_zone.schema.json   # Frictionless-style table schema
 │   ├── istat_population_by_zone.template.csv
@@ -87,7 +89,7 @@ python scripts/download_osm_food_retail.py
 # 2. Checks
 pytest
 ruff check .
-python scripts/validate.py eval eval/rag_eval_set.template.csv
+python scripts/validate.py eval eval/rag_eval_set.csv --strict
 ```
 
 ## Walking access to food

@@ -50,8 +50,7 @@ def main() -> int:
                 print(f"{c.doc_id} p.{c.page}: ...{c.text[s : m.end() + 200]}...\n")
         return 0
 
-    path = a.eval if a.eval.exists() else ROOT / "eval" / "rag_eval_set.template.csv"
-    ev = read_csv_any(path, dtype=str).fillna("")
+    ev = read_csv_any(a.eval, dtype=str).fillna("")
     if a.qid:
         ev = ev[ev.qid.isin(a.qid)]
     rows = []

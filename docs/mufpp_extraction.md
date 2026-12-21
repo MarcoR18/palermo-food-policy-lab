@@ -36,7 +36,7 @@ from the RAG index (see `rag_method.md`).
 
 Rows that fail are flagged in red in the review sheet, never dropped.
 
-Pilot: 52 rows. The first run flagged 3 rows of mine whose `measure` held a number absent from
+Pilot: 52 rows. The first run flagged 3 rows whose `measure` held a number absent from
 the quote (e.g. "2016-2018" taken from a different line); fixed before review. The 13 "quote not
 found" flags of the first run were checker problems, not wrong quotes: 7 PDF-reader artefacts
 (`Co -\nmune`, `L ’acqua`), now handled by the normaliser, and 6 MI_003 rows checked against the
@@ -50,46 +50,27 @@ indicator fits. The quote's presence on the page is left to the code, so the PDF
 in case of doubt (about 30 s per row instead of 1-2 min). `python scripts/mufpp_extraction.py score <xlsx>` gives the share of each verdict per city
 and per document: this correction rate is the reliability figure published with the matrix.
 
-## Pilot result (MI_002 + MI_003, reviewed by the author 2026-12-17)
+## Results (reviewed by the author, 2026-12-17 to 2026-12-21)
 
-| | rows | corretta | da correggere | da eliminare |
-|---|---|---|---|---|
-| all | 52 | 41 (79%) | 7 (13%) | 4 (8%) |
-| confidence high | 25 | 23 | 2 | 0 |
-| confidence medium | 21 | 18 | 3 | 0 |
-| confidence low | 6 | 0 | 2 | 4 |
+| city | documents read | extracted | `low` discarded | reviewed | corretta | da correggere | da eliminare | final rows | indicators |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Milano | MI_002, MI_003 | 52 | 6 * | 46 | 41 (89%) | 5 | 0 | 48 | 25 |
+| Torino | TO_001, TO_002 | 40 | 5 | 35 | 34 (97%) | 1 | 0 | 35 | 19 |
+| Roma | RM_001, RM_002 | 38 | 5 | 33 | 31 (94%) | 1 | 1 | 32 | 20 |
+| Bari | BA_001, BA_005 | 25 | 2 | 23 | 23 (100%) | 0 | 0 | 23 | 13 |
+| **all** | | 155 | 18 | 137 | **129 (94%)** | 7 | 1 | 138 | |
 
-Corrections: 4 wrong indicators, 2 quotes cut before the words that tie them to the indicator,
-1 measure saying more than its quote. Every `low` row was corrected or removed, so `low` rows
-are discarded from Torino on (decision 40). Rules fixed during the review: a measure acting on a
-quantitative indicator (people, households, kg) counts even without the figure; a wrong
-indicator is `da correggere`, not `da eliminare`; wording slips in `measure` are noted but do not
-count as corrections. Files: `extraction_v0.2_reviewed.csv` (verdicts), `extraction_v0.3.csv`
-(48 rows after corrections, 25 indicators).
+\* Milano was the pilot: its 6 `low` rows were reviewed (0 corretta, 2 da correggere, 4 da
+eliminare), and that result is why `low` rows are discarded from Torino on (decision 40).
+The table counts Milano's `high`/`medium` rows only, so the four cities follow one rule.
+Files per city: [`eval/mufpp/README.md`](../eval/mufpp/README.md).
 
-## Torino (TO_001 + TO_002, reviewed by the author 2026-12-18)
-
-40 rows extracted, 5 `low` discarded before review (decision 40), 35 reviewed: 34 corretta
-(97%), 1 da correggere (3%, wrong indicator: T010 36 -> 37), 0 da eliminare. Milano, same
-rule applied after the fact (only `high`/`medium` rows): 41 of 46 corretta (89%). Files:
-`extraction_torino_v0.1_reviewed.csv` (verdicts), `extraction_torino_v0.2.csv` (35 rows, 19
-indicators).
-
-## Roma (RM_001 + RM_002, reviewed by the author 2026-12-21)
-
-38 rows extracted, 5 `low` discarded before review, 33 reviewed: 31 corretta (94%), 1 da
-correggere (3%, wrong indicator: R026 30 -> 24), 1 da eliminare (3%, R020: agricultural area
-of Roma, a figure, not a measure). Files: `extraction_roma_v0.1_reviewed.csv` (verdicts),
-`extraction_roma_v0.2.csv` (32 rows, 20 indicators).
-
-## Bari (BA_001 + BA_005, reviewed by the author 2026-12-21)
-
-25 rows extracted, 2 `low` discarded before review, 23 reviewed: 23 corretta (100%). Files:
-`extraction_bari_v0.1_reviewed.csv` (verdicts), `extraction_bari_v0.2.csv` (23 rows, 13
-indicators; 17 `draft`, 6 `committed`).
-
-Across the four cities, `high`/`medium` rows only: 129 of 137 corretta (94%), 7 corrected,
-1 removed.
+What the corrections were (Milano counted on all 52 rows): wrong indicator (Milano 4, Torino
+T010 36 -> 37, Roma R026 30 -> 24), quotes cut before the words that tie them to the indicator
+(Milano 2), one measure saying more than its quote (Milano), and one figure that is not a
+measure (Roma R020, agricultural area). Rules fixed during the Milano review: a measure acting on a quantitative indicator
+(people, households, kg) counts even without the figure; a wrong indicator is `da correggere`,
+not `da eliminare`; wording slips in `measure` are noted but do not count as corrections.
 
 ## Limits
 
