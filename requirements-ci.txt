@@ -15,5 +15,6 @@ scipy>=1.11
 matplotlib>=3.9
 pypdf[crypto]>=5.0
 rank-bm25>=0.2
+snowballstemmer>=2.2   # Italian stems for the dashboard's document search
 pytest>=8.0
 ruff>=0.6
