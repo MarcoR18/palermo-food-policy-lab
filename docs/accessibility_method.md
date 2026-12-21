@@ -64,10 +64,10 @@ the aggregation and the food-desert rule.
   Measured on 2026-12-15 against Overture Maps Places plus a manual check of 20 sections
   ([`overture_compare.md`](overture_compare.md#results-palermo-run-of-2026-12-15)): OSM holds at most
   about 46% of food shops (56% of healthy/fresh ones), and the low-access share drops from 13.1%
-  (OSM only) to about 4.2% (3.1–6.0%) once checked Overture places are added. Report both.
+  (OSM only) to about 4.8% (3.4–6.5%) once checked Overture places are added. Report both.
 * **Boundary effect**: the network is buffered by 1.5 km but outlets are clipped to the
   municipality, so residents near Monreale/Villabate/Isola delle Femmine may look worse off
-  than they are. Fix planned: download outlets for the buffered area too.
+  than they are. Not fixed: outlets for the buffered area would have to be downloaded too.
 * **Even spread of population** over street nodes ignores where buildings actually are; large
   sections with parks or industrial areas are the most affected.
 * **No slope, no barriers in time**: the network ignores gradients (Monte Pellegrino, upper

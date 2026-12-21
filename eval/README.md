@@ -86,7 +86,7 @@ Reading:
   questions that reach it. It is the best backend here, at about 75 minutes for 44 questions.
 * The 3B model is too small: with the original prompt many "answers" are only lists of
   citations; with the strict prompt (v2) it refuses almost everything.
-* A first reading of the 7B answers (not yet graded item by item by the author) finds about a
+* A first reading of the 7B answers, before the author's grading below, found about a
   third with a real error: wrong indicator number (Q034), wrong deliberation (Q009), "yes" where
   the city only started the process (Q016), seven categories instead of six (Q035). Fluent
   answers are not necessarily correct, so `human_correct` must be graded before any claim of

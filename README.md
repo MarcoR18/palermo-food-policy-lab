@@ -53,8 +53,8 @@ shown for Palermo or Sicilia only.
 | task | result | source |
 |---|---|---|
 | Measures extracted by Claude (quote + page per row), each row checked by the author | 129 of 137 correct (94%): Milano 89%, Torino 97%, Roma 94%, Bari 100%; 7 corrected, 1 removed | [`docs/mufpp_extraction.md`](docs/mufpp_extraction.md) |
-| RAG retrieval, 36 answerable test questions | right page in the top 5 for 26 of 36 | [`eval/README.md`](eval/README.md) |
-| RAG answers by a local 7B model (qwen2.5), graded by the author | 14 correct, 13 partial, 9 wrong; all 8 questions with no answer in the documents refused | [`eval/README.md`](eval/README.md#human-grading-of-the-7b-answers) |
+| RAG retrieval, 36 answerable test questions | right page in the top 5 for 31 of 36 with the reranker on by default (26 of 36 before it) | [`eval/README.md`](eval/README.md) |
+| RAG answers by a local 7B model (qwen2.5), graded by the author | 13 correct, 14 partial, 9 wrong with the current prompt and answer checks (first prompt: 14, 13, 9); all 8 questions with no answer in the documents refused | [`eval/README.md`](eval/README.md#human-grading-of-the-7b-answers) |
 
 Because about 1 answer in 4 from the local model was wrong, the default answer mode stays
 extractive (it quotes the passages, it does not write). Matrix rows enter the dashboard only
