@@ -36,6 +36,9 @@ run_accessibility.py         ->  data/processed/access/  (indicators, QA report,
    * `vulnerable`: share of residents aged 65+ in the top quartile of sections;
    * `food_desert` = `low_access` AND `vulnerable`.
    The label is "potential": it is a screening rule on open data, not a field diagnosis.
+   The dashboard and README report a different, per-resident figure (decision 41): the share
+   of residents whose own walk is above 1 km, with residents spread evenly over the origins
+   (street nodes) of their section. The section rule above stays for labelling sections.
 6. **Quartieri.** Population-weighted aggregation through `zone_crosswalk.csv`
    (`overlap_share` scales the section population when a section straddles two quartieri).
 
@@ -62,7 +65,8 @@ the aggregation and the food-desert rule.
   Measured on 2026-12-15 against Overture Maps Places plus a manual check of 20 sections
   ([`overture_compare.md`](overture_compare.md#results)): OSM holds at most
   about 46% of food shops (56% of healthy/fresh ones), and the low-access share drops from 13.1%
-  (OSM only) to about 4.8% (3.4–6.5%) once checked Overture places are added. Report both.
+  (OSM only) to about 4.8% (3.4–6.5%) once checked Overture places are added (section rule; counted
+  per resident as on the dashboard, 13.5% and 5.4% (4.1–7.0%), decision 41). Report both.
 * **Boundary effect**: the network is buffered by 1.5 km but outlets are clipped to the
   municipality, so residents near Monreale/Villabate/Isola delle Femmine may look worse off
   than they are. Not fixed: outlets for the buffered area would have to be downloaded too.

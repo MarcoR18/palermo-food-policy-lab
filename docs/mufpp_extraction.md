@@ -83,7 +83,10 @@ not `da eliminare`; wording slips in `measure` are noted but do not count as cor
 * One extractor (an LLM) and one reviewer (the author): no inter-rater agreement.
 * `low`-confidence rows are discarded unreviewed (decision 40): Torino 5 of 40. Some real
   measures may be lost; the discarded rows stay in `*_checked.csv` and can be reviewed later.
-* Torino rows come only from the two acts of the Città (TO_001, TO_002). The two university
+* Torino rows come only from the two acts of the Città (TO_001, TO_002). TO_001, the 2023
+  guide, was approved by the Giunta comunale (city press release in the corpus manifest and
+  [Torino Vivibile](https://www.torinovivibile.it/la-citta-di-torino-approva-la-guida-per-la-politica-del-cibo/)),
+  so its rows count as `committed`. The two university
   reports (TO_003 Food Metrics, TO_004 Atlante del Cibo) were not read, by the author's choice
   (2026-12-18): they describe the food system, not measures adopted by the city.
 * Roma rows come only from the two Assemblea Capitolina acts (RM_001 Del. 38/2021, RM_002

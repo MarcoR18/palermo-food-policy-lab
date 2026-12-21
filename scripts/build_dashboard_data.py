@@ -106,7 +106,8 @@ def main() -> int:
         p = rng.choice(prec_draws) if len(prec_draws) else 0.0
         masks[f"draw_{i:02d}"] = rng.random(len(only)) < p
     print(f"{len(only)} Overture-only fresh places, {len(masks)} scenarios ...")
-    dist = overture.section_distances_with_extra(G, sec, osm, only, acfg, masks)
+    dist = overture.section_distances_with_extra(G, sec, osm, only, acfg, masks,
+                                                 far_m=acfg.low_access_m)
 
     polys = dashboard.quartieri_polygons(sec, zf, names, acfg.crs_metric)
     fresh_osm = access.select_outlets(osm, acfg.targets[acfg.desert_target])
@@ -122,7 +123,8 @@ def main() -> int:
     if not a.demo and a.schools.exists():
         geo = pd.read_csv(a.schools, dtype={"codice_scuola": str})
         pts = schools.locate(schools.school_table(a.mim), geo)
-        table = table.merge(schools.by_quartiere(pts, polys, dashboard.CITY_ID),
+        snap = float(qcfg.get("schools", {}).get("max_snap_m", 0))
+        table = table.merge(schools.by_quartiere(pts, polys, dashboard.CITY_ID, snap),
                             on="quartiere_id", how="left")
         prim = pts[pts["level"] == "primaria"]
         canteen_meta = {
@@ -136,6 +138,14 @@ def main() -> int:
         }
         themes.append("canteens")
         print(f"canteens: {len(pts)} schools, located {canteen_meta['precision']}")
+        qid = schools.assign_quartiere(pts, polys, snap)
+        out_q = pts[pts["precision"].ne("none") & pts["codice_scuola"].map(qid).isna()]
+        canteen_meta["pupils_primary_in_quartieri"] = int(
+            prim.loc[prim["codice_scuola"].map(qid).notna(), "pupils_primary"].sum())
+        canteen_meta["n_located_outside"] = int(len(out_q))
+        print(f"located more than {snap:.0f} m outside every quartiere: {len(out_q)} schools, "
+              f"{int(out_q['pupils_primary'].fillna(0).sum())} primary pupils: "
+              + ", ".join(f"{r.codice_scuola} ({r.precision})" for r in out_q.itertuples()))
 
     aid_meta = None
     if not a.demo and a.food_aid.exists() and a.food_aid_opt.exists():
@@ -147,11 +157,11 @@ def main() -> int:
         hand = food_aid.assign_quartiere(food_aid.load_points(a.food_aid), polys)
         allpts = pd.concat([opt, hand], ignore_index=True)
         aid = food_aid.distance_by_quartiere(
-            sec, food_aid.section_distance(G, sec, allpts, acfg), zf, acfg.low_access_m,
-            acfg.min_population, dashboard.CITY_ID)
+            sec, food_aid.section_distance(G, sec, allpts, acfg, far_m=acfg.low_access_m),
+            zf, acfg.low_access_m, acfg.min_population, dashboard.CITY_ID)
         aid_strict = food_aid.distance_by_quartiere(
             sec, food_aid.section_distance(G, sec, pd.concat([strict, hand], ignore_index=True),
-                                           acfg),
+                                           acfg, far_m=acfg.low_access_m),
             zf, acfg.low_access_m, acfg.min_population, dashboard.CITY_ID)
         aid = aid.merge(aid_strict.rename(columns={"dist_aid_m": "dist_aid_strict_m",
                                                    "share_far_aid": "share_far_aid_strict"}),
@@ -188,10 +198,10 @@ def main() -> int:
         "low_access_m": acfg.low_access_m, "min_population": acfg.min_population,
         "n_fresh_osm": int(len(fresh_osm)), "n_fresh_overture_only": int(len(only)),
         "themes": themes, "canteens": canteen_meta, "food_aid": aid_meta,
-        "method": "Low access = section mean walking distance to the nearest healthy/fresh "
-                  f"outlet above {acfg.low_access_m:.0f} m (sections with at least "
-                  f"{acfg.min_population} residents), share of all residents. Central "
-                  "value: median of draws keeping each Overture-only fresh place with the "
+        "method": "Low access = share of residents whose own walk (residents spread "
+                  "evenly over the street nodes of their census section) to the nearest "
+                  f"healthy/fresh outlet is above {acfg.low_access_m:.0f} m. Central "
+                  "value: mean of draws keeping each Overture-only fresh place with the "
                   "precision measured in the manual check; band: 5th-95th percentile; "
                   "bounds: OSM only and OSM + all Overture-only places.",
     }

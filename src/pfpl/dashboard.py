@@ -73,11 +73,14 @@ def fresh_food_by_quartiere(sec: pd.DataFrame, dist: pd.DataFrame, zone_field: s
 
     ``dist`` holds the section mean walking distance to the nearest healthy/fresh
     outlet (rows = sections, columns = scenarios ``osm_only``, ``all`` and
-    ``draw_*``). Low-access share uses the same rule as the section analysis:
-    distance > ``low_access_m`` in sections with at least ``min_population`` people,
-    over the whole population. The central value is the median over the draws
-    (Overture-only places kept with the measured precision), the band their
-    5th-95th percentiles; ``osm_only`` and ``all`` are the two bounds.
+    ``draw_*``). If it also has ``far_<scenario>`` columns (share of each section's
+    residents whose own walk is above ``low_access_m``), the low-access share is
+    counted per resident: the residents beyond ``low_access_m``, over the whole
+    population. Without them it uses the section rule of the section analysis:
+    section mean > ``low_access_m`` in sections with at least ``min_population`` people.
+    The central value is the mean over the draws (Overture-only places kept with the
+    measured precision), so quartiere values add up to the city value; the band is
+    their 5th-95th percentiles; ``osm_only`` and ``all`` are the two bounds.
     """
     df = pd.DataFrame(sec.drop(columns="geometry", errors="ignore")).copy()
     df[id_col] = df[id_col].astype(str)
@@ -86,19 +89,25 @@ def fresh_food_by_quartiere(sec: pd.DataFrame, dist: pd.DataFrame, zone_field: s
     pop = df["pop_total"].fillna(0)
     ok = pop >= min_population
     draws = [c for c in dist.columns if c.startswith("draw_")]
+    per_resident = all(f"far_{c}" in dist.columns for c in ["osm_only", "all", *draws])
+
+    def low(g: pd.DataFrame, p: pd.Series, k: pd.Series, sc: str) -> float:
+        if per_resident:
+            return _share(g[f"far_{sc}"] * p, p)
+        return _share(p[(g[sc] > low_access_m) & k], p)
 
     def summarize(g: pd.DataFrame) -> dict[str, Any]:
         p = g["pop_total"].fillna(0)
         k = ok.loc[g.index]
         r: dict[str, Any] = {"pop_total": int(p.sum()), "n_sections": int(len(g))}
         for sc in ("osm_only", "all"):
-            r[f"low_access_{sc}"] = _share(p[(g[sc] > low_access_m) & k], p)
-        lows = np.array([_share(p[(g[c] > low_access_m) & k], p) for c in draws])
+            r[f"low_access_{sc}"] = low(g, p, k, sc)
+        lows = np.array([low(g, p, k, c) for c in draws])
         means = np.array([_share(g[c] * p, p) for c in draws])
-        r["low_access"] = float(np.median(lows)) if len(lows) else np.nan
+        r["low_access"] = float(np.mean(lows)) if len(lows) else np.nan
         r["low_access_p05"] = float(np.quantile(lows, 0.05)) if len(lows) else np.nan
         r["low_access_p95"] = float(np.quantile(lows, 0.95)) if len(lows) else np.nan
-        r["dist_fresh_m"] = float(np.median(means)) if len(means) else np.nan
+        r["dist_fresh_m"] = float(np.mean(means)) if len(means) else np.nan
         r["dist_fresh_osm_only_m"] = _share(g["osm_only"] * p, p)
         for num, den, name in (("pop_age_65_plus", "pop_total", "share_65_plus"),
                                ("pop_9_plus_low_edu", "pop_9_plus", "share_low_edu")):
@@ -217,7 +226,8 @@ def load_policy_matrix(reviewed: str | Path, indicators: str | Path, manifest: s
                          "area": CATEGORY_AREA[ind["category"]],
                          "indicator_id": int(r.indicator_id), "indicator": ind["title"],
                          "measure": r.measure, "status": r.status, "quote": r.quote,
-                         "doc_id": r.doc_id, "doc_title": doc["title"], "page": int(r.page),
+                         "doc_id": r.doc_id, "doc_title": doc["title"],
+                         "doc_year": doc["date"][:4], "page": int(r.page),
                          "url": f"{doc['url']}#page={int(r.page)}" if doc["url"] else ""})
         cities.append({"city": f.city, "rows": len(df), "review": f.review})
     return {"cities": cities, "rows": rows}

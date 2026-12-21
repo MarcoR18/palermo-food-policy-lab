@@ -703,10 +703,14 @@ def read_check_sheet(path: str | Path) -> tuple[pd.DataFrame, pd.DataFrame, list
 # --------------------------------------------------------------------------- #
 def section_distances_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame,
                                  extra: gpd.GeoDataFrame, acfg, masks: dict[str, np.ndarray],
-                                 id_col: str = "zone_id") -> pd.DataFrame:
+                                 id_col: str = "zone_id",
+                                 far_m: float | None = None) -> pd.DataFrame:
     """Population-weighted mean walking distance (m, censored at the cutoff) to the
     nearest healthy/fresh outlet per section, one column per scenario: the OSM outlets
-    plus the Overture-only places selected by each boolean mask in ``masks``."""
+    plus the Overture-only places selected by each boolean mask in ``masks``.
+
+    With ``far_m``, also a ``far_<scenario>`` column per scenario: the share of the
+    section's residents (spread over its origins) whose own walk is above ``far_m``."""
     from pfpl import access
 
     H = access.simple_walk_graph(G)
@@ -725,6 +729,8 @@ def section_distances_with_extra(G, sec: gpd.GeoDataFrame, osm: gpd.GeoDataFrame
                                        acfg.cutoff_m)
         d = (origins["node"].map(dist).astype(float) + origins["snap_m"]).fillna(acfg.cutoff_m)
         cols[name] = (d.clip(upper=acfg.cutoff_m) * origins["w"]).groupby(origins[id_col]).sum()
+        if far_m is not None:
+            cols[f"far_{name}"] = ((d > far_m) * origins["w"]).groupby(origins[id_col]).sum()
     return pd.DataFrame(cols)
 
 

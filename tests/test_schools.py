@@ -77,6 +77,21 @@ def test_by_quartiere(mim):
     assert city.share_infanzia_canteen_space == 0
 
 
+def test_assign_quartiere_snaps_near_boundary_only(mim):
+    t = schools.school_table(mim)
+    # P1 just outside A (about 55 m), P2 far outside (about 55 km), I1 without location
+    geo = pd.DataFrame({"codice_scuola": ["P1", "P2"], "lat": [0.5, 0.5],
+                        "lon": [1.0005, 1.5], "precision": ["street", "street"]})
+    pts = schools.locate(t, geo)
+    polys = gpd.GeoDataFrame({"quartiere_id": ["A"]}, geometry=[box(0, 0, 1, 1)],
+                             crs="EPSG:4326")
+    q = schools.assign_quartiere(pts, polys, max_snap_m=100)
+    assert q["P1"] == "A" and pd.isna(q["P2"]) and pd.isna(q["I1"])
+    assert schools.assign_quartiere(pts, polys).isna().all()
+    city = schools.by_quartiere(pts, polys, max_snap_m=100).set_index("quartiere_id")
+    assert city.loc["city", "n_primary_schools"] == 3
+
+
 def test_geocode_script_uses_cache_and_street_fallback(mim, tmp_path, monkeypatch):
     import importlib.util
     import json

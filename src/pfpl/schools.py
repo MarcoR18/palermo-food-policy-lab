@@ -121,16 +121,36 @@ def locate(table: pd.DataFrame, geocoded: pd.DataFrame) -> gpd.GeoDataFrame:
                             crs="EPSG:4326")
 
 
+def assign_quartiere(points: gpd.GeoDataFrame, polys: gpd.GeoDataFrame,
+                     max_snap_m: float = 0.0) -> pd.Series:
+    """Quartiere id of each located school (index = ``codice_scuola``). A point outside
+    every polygon but within ``max_snap_m`` of one (a street on a quartiere boundary)
+    goes to the nearest; farther points, likely placed on a namesake street outside the
+    city, and schools without a location get NaN."""
+    ok = points["precision"].ne("none") & points.geometry.notna() & ~points.geometry.is_empty
+    p = points[ok]
+    out = pd.Series(np.nan, index=points["codice_scuola"], dtype=object)
+    if p.empty:
+        return out
+    crs = p.estimate_utm_crs()
+    pm, qm = p.to_crs(crs), polys[["quartiere_id", "geometry"]].to_crs(crs)
+    j = gpd.sjoin(pm, qm, predicate="intersects", how="left").drop_duplicates("codice_scuola")
+    out.loc[j["codice_scuola"].to_numpy()] = j["quartiere_id"].to_numpy()
+    miss = pm[pm["codice_scuola"].isin(out[out.isna()].index)]
+    if max_snap_m > 0 and not miss.empty:
+        n = gpd.sjoin_nearest(miss, qm, how="inner", max_distance=max_snap_m)
+        n = n.drop_duplicates("codice_scuola")
+        out.loc[n["codice_scuola"].to_numpy()] = n["quartiere_id"].to_numpy()
+    return out
+
+
 def by_quartiere(points: gpd.GeoDataFrame, polys: gpd.GeoDataFrame,
-                 city_id: str = "city") -> pd.DataFrame:
-    """Canteen indicators per quartiere plus a city row (schools without a location
-    count only in the city row)."""
-    p = points[points.geometry.notna() & ~points.geometry.is_empty]
-    j = gpd.sjoin(p.to_crs(polys.crs), polys[["quartiere_id", "geometry"]],
-                  predicate="intersects", how="left").drop_duplicates("codice_scuola")
-    rest = points[~points["codice_scuola"].isin(j["codice_scuola"])]
-    j = pd.concat([pd.DataFrame(j.drop(columns="geometry")),
-                   pd.DataFrame(rest.drop(columns="geometry"))])
+                 city_id: str = "city", max_snap_m: float = 0.0) -> pd.DataFrame:
+    """Canteen indicators per quartiere plus a city row. Schools without a location, or
+    located farther than ``max_snap_m`` outside every quartiere, count only in the city
+    row (see ``assign_quartiere``)."""
+    j = pd.DataFrame(points.drop(columns="geometry"))
+    j["quartiere_id"] = j["codice_scuola"].map(assign_quartiere(points, polys, max_snap_m))
 
     def summarize(g: pd.DataFrame) -> dict:
         pr = g[g["level"] == "primaria"]
