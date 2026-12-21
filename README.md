@@ -10,9 +10,10 @@ lunches or food aid, and the policy documents of four other Italian cities, read
 tool whose output was checked by hand, show what those cities have committed to on the same
 themes.
 
-Tools: Python (pandas, GeoPandas, NetworkX), OpenStreetMap and Overture Maps data, ISTAT census
-data, a retrieval-augmented question-answering tool (RAG) with a local LLM, a static Leaflet
-dashboard, pytest and GitHub Actions.
+Tools: Python (pandas, GeoPandas, NetworkX), SQL (DuckDB spatial, cross-check of the quartiere
+counts), OpenStreetMap and Overture Maps data, ISTAT census data, a retrieval-augmented
+question-answering tool (RAG) with a local LLM, a static Leaflet dashboard, pytest and GitHub
+Actions.
 
 The project has two layers, joined on the six areas of the
 [Milan Urban Food Policy Pact](https://www.milanurbanfoodpolicypact.org/) (MUFPP), the 2015
