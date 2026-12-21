@@ -77,7 +77,8 @@ def test_stemming_and_routing():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_javascript_returns_the_same_passages(tmp_path):
     idx = make()
-    qs = ["mensa scolastica", "eccedenze nei mercati a Torino", "mercati rionali a Milano e Torino",
+    qs = ["Cosa prevede Milano sulla mensa scolastica?", "mensa scolastica",
+          "eccedenze nei mercati a Torino", "mercati rionali a Milano e Torino",
           "school meals MUFPP", "mense scolastiche a Palermo", "Porta Palazzo"]
     (tmp_path / "i.json").write_text(json.dumps(idx), encoding="utf-8")
     (tmp_path / "q.json").write_text(json.dumps(qs), encoding="utf-8")
@@ -87,3 +88,11 @@ def test_javascript_returns_the_same_passages(tmp_path):
            "console.log(JSON.stringify(q.map(x=>s.search(x,10).ids)))")
     out = subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [B.search(idx, q, 10) for q in qs]
+
+
+def test_light_stem_and_question_words():
+    assert B.stem("mensa") == B.stem("mense") == "mens"
+    assert B.stem("scolastiche") == B.stem("scolastica")
+    assert B.stem("ristorazione") != B.stem("ristoranti")
+    assert B.query_terms("Cosa prevede Milano sulla ristorazione scolastica?") == [
+        "milan", "ristorazion", "scolastic"]

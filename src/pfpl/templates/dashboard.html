@@ -115,6 +115,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .sr-res .txt { font-size: 14px; }
 .sr-res mark { background: none; color: inherit; font-weight: 700; text-decoration: underline;
                text-decoration-color: var(--accent); }
+.sr-res details.whole { margin: 4px 0 0; font-size: 13px; }
 .sr-res .found { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 </style>
 </head>
@@ -184,11 +185,14 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
   <ol class="sr-res" id="srres"></ol>
   <h2>How to read it, and its limits</h2>
   <ul class="limits">
-    <li>This is keyword search (BM25 with Italian stemming), run in your browser: no AI model and
+    <li>This is keyword search (BM25), run in your browser: no AI model and
       no server. Words are matched by their root ("mensa" finds "mense"), not by meaning, so a
-      question worded differently from the document can miss it: try other words.</li>
+      question worded differently from the document can miss it: try other words. Each result
+      shows the one or two sentences with most of your words; open "Whole passage" for the rest.
+      A passage can come from a city's document but describe another city (a report of Milano
+      on projects elsewhere, for example).</li>
     <li>On the project's 36 test questions with a known source page, the right page is among the
-      first 5 results for <span id="sreval">26</span>; the full question-answering tool of the
+      first 5 results for <span id="sreval">25</span>; the full question-answering tool of the
       repository, with a semantic model and a reranker, finds it for 31
       (<a href="https://github.com/MarcoR18/palermo-food-policy-lab/tree/main/eval">eval</a>).
       Answers written by a language model run only on the author's computer.</li>
@@ -572,8 +576,17 @@ function hl(text, keep, S) {
   return text.split(/([\p{L}\p{N}]+)/u).map((w, i) => {
     if (i % 2 === 0) return h(w);
     const a = PolicySearch.strip(w.toLowerCase());
-    return keep.has(S.stem(a)) && !S.stop.has(a) ? `<mark>${h(w)}</mark>` : h(w);
+    return keep.has(S.stem(a)) && !S.stop.has(a) && !S.qstop.has(a) ? `<mark>${h(w)}</mark>` : h(w);
   }).join("");
+}
+// The (at most) two sentences with the most query words, in reading order.
+function best(text, keep, S) {
+  const sents = text.replace(/\s+/g, " ").split(/(?<=[.;:!?])\s+(?=[A-ZÀ-Ý0-9●•-])/u);
+  if (sents.length <= 2) return null;
+  const sc = sents.map((x, i) => [new Set(S.words(x).map(S.stem).filter(t => keep.has(t))).size, i]);
+  const top = sc.filter(([n]) => n > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, 2).map(([, i]) => i).sort((a, b) => a - b);
+  if (!top.length) return null;
+  return top.map((i, k) => (k && i !== top[k - 1] + 1 ? "&hellip; " : (k === 0 && i > 0 ? "&hellip; " : "")) + hl(sents[i], keep, S)).join(" ") + (top[top.length - 1] < sents.length - 1 ? " &hellip;" : "");
 }
 function runSearch() {
   if (!SRI) return;
@@ -593,10 +606,14 @@ function runSearch() {
   out.innerHTML = ids.map(pid => {
     const [di, page, text, cut] = SRI.passages[pid], d = SRI.docs[di];
     const keep = new Set(S.found(q, pid));
-    const qw = [...new Set(S.words(q).filter(w => keep.has(S.stem(w))))];
+    const qw = [...new Set(S.words(q).filter(w => !S.qstop.has(w) && keep.has(S.stem(w))))];
     const url = d.url.startsWith("https://") ? d.url + (d.pdf ? `#page=${page}` : "") : null;
-    const ref = `${h(d.title)}${d.date ? " (" + h(String(d.date).slice(0, 4)) + ")" : ""}, ${d.pdf ? "PDF page " + page : "web page"}`;
-    const body = d.display === "full" ? `<div class="txt">${hl(text, keep, S)}</div>`
+    const yr = String(d.date || "").slice(0, 4);
+    const ref = `${h(d.title)}${yr && !d.title.includes(yr) ? " (" + h(yr) + ")" : ""}, ${d.pdf ? "PDF page " + page : "web page"}`;
+    const short = d.display === "full" ? best(text, keep, S) : null;
+    const body = d.display === "full" ? (short
+        ? `<div class="txt">${short}</div><details class="whole"><summary>Whole passage</summary><div class="txt">${hl(text, keep, S)}</div></details>`
+        : `<div class="txt">${hl(text, keep, S)}</div>`)
       : d.display === "head" ? `<div class="txt">${hl(text, keep, S)}${cut ? " &hellip;" : ""}</div>` : "";
     const fw = d.display === "full" ? "" : `<div class="found">Words found: ${qw.map(h).join(", ") || "-"} &middot; ${d.display === "head" ? "first words of the passage only (no licence stated)" : "text not shown (all rights reserved)"}: open the page to read it.</div>`;
     return `<li><div class="meta"><b>${h(d.city)}</b> &middot; ${url ? `<a href="${h(url)}" target="_blank" rel="noopener">${ref}</a>` : ref} &middot; ${h(d.id)}</div>${body}${fw}</li>`;

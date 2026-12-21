@@ -29,12 +29,12 @@
   }
 
   function open(index) {
-    const stop = new Set(index.stopwords);
-    const stem = w => index.stems[w] || w;
+    const stop = new Set(index.stopwords), qstop = new Set(index.question_words);
+    const stem = w => w.length > 4 ? w.replace(/(he|hi|[aeio])$/, "") : w;
     const cityOf = index.passages.map(p => index.docs[p[0]].city);
     const n = index.lengths.length, P = index.bm25;
 
-    function queryTerms(q) { return [...new Set(words(q, stop).map(stem))]; }
+    function queryTerms(q) { return [...new Set(words(q, stop).filter(w => !qstop.has(w)).map(stem))]; }
 
     function scores(q) {
       const out = new Map();
@@ -82,7 +82,7 @@
       });
     }
 
-    return { search, found, queryTerms, stem, stop, words: s => words(s, stop) };
+    return { search, found, queryTerms, stem, stop, qstop, words: s => words(s, stop) };
   }
 
   const api = { open, analyse, strip };

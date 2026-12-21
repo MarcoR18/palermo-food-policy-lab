@@ -33,13 +33,15 @@ Both models were fixed before the run, but the choice was made on these items, s
 are slightly optimistic.
 
 **Keyword search in the dashboard** (`python scripts/build_search_index.py --eval`,
-same 36 items and match rule, 2026-12-21): the tab "Search the policy documents" runs BM25 with
-Snowball Italian stemming in the visitor's browser, with the same city routing but no embedding
-model and no reranker. Right page in the top 5 for 26 of 36 (top 1: 17, top 3: 23, top 10: 29),
-against 28 for the hybrid and 31 with the reranker; it loses Q002, Q005, Q013, Q017 and Q031
-to the default. A test checks that the page's JavaScript returns the same passages as the
-Python code that was scored. BM25 settings are the textbook ones (k1 1.2, b 0.75), not tuned on
-these items. Per item: [`results/browser_search_retrieval.csv`](results/browser_search_retrieval.csv).
+same 36 items and match rule, 2026-12-21): the tab "Search the policy documents" runs BM25 in
+the visitor's browser, with a light stem (final vowel dropped), common question words removed
+from the query and the same city routing, but no embedding model and no reranker. Right page in
+the top 5 for 25 of 36 (top 1: 17, top 3: 22, top 10: 29), against 28 for the hybrid and 31 with
+the reranker. Snowball Italian stemming scored one more item in the top 5 (26), within noise,
+but it merged words such as "ristorazione" and "ristoranti", and the author found its first
+results off topic, so it was replaced. A test checks that the page's JavaScript returns the
+same passages as the Python code that was scored. BM25 settings are the textbook ones (k1 1.2, b 0.75), not tuned
+on these items. Per item: [`results/browser_search_retrieval.csv`](results/browser_search_retrieval.csv).
 
 **Answers by a local LLM** (`qwen2.5:7b-instruct` via Ollama), graded by hand by the author:
 correct = everything expected, any extra true; partial = a part missing or an unsourced
