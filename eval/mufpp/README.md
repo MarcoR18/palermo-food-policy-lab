@@ -3,12 +3,15 @@
 Method: [`docs/mufpp_extraction.md`](../../docs/mufpp_extraction.md). The dashboard reads only
 the final file of each city, listed in [`config/matrix_reviewed.csv`](../../config/matrix_reviewed.csv).
 
+The final files are in this folder; the steps before them (what the model extracted, the code
+checks, the review sheet and the author's verdicts) are in [`review/`](review/).
+
 | city | extracted | checked in code | review sheet (blank) | author's verdicts | **final** |
 |---|---|---|---|---|---|
-| Milano | `extraction_v0.2.csv` | `extraction_v0.2_checked.csv` | `extraction_v0.2_review.xlsx` | `extraction_v0.2_reviewed.csv` | `extraction_v0.3.csv` |
-| Torino | `extraction_torino_v0.1.csv` | `extraction_torino_v0.1_checked.csv` | `extraction_torino_v0.1_review.xlsx` | `extraction_torino_v0.1_reviewed.csv` | `extraction_torino_v0.2.csv` |
-| Roma | `extraction_roma_v0.1.csv` | `extraction_roma_v0.1_checked.csv` | `extraction_roma_v0.1_review.xlsx` | `extraction_roma_v0.1_reviewed.csv` | `extraction_roma_v0.2.csv` |
-| Bari | `extraction_bari_v0.1.csv` | `extraction_bari_v0.1_checked.csv` | `extraction_bari_v0.1_review.xlsx` | `extraction_bari_v0.1_reviewed.csv` | `extraction_bari_v0.2.csv` |
+| Milano | `review/extraction_v0.2.csv` | `review/extraction_v0.2_checked.csv` | `review/extraction_v0.2_review.xlsx` | `review/extraction_v0.2_reviewed.csv` | `extraction_v0.3.csv` |
+| Torino | `review/extraction_torino_v0.1.csv` | `review/extraction_torino_v0.1_checked.csv` | `review/extraction_torino_v0.1_review.xlsx` | `review/extraction_torino_v0.1_reviewed.csv` | `extraction_torino_v0.2.csv` |
+| Roma | `review/extraction_roma_v0.1.csv` | `review/extraction_roma_v0.1_checked.csv` | `review/extraction_roma_v0.1_review.xlsx` | `review/extraction_roma_v0.1_reviewed.csv` | `extraction_roma_v0.2.csv` |
+| Bari | `review/extraction_bari_v0.1.csv` | `review/extraction_bari_v0.1_checked.csv` | `review/extraction_bari_v0.1_review.xlsx` | `review/extraction_bari_v0.1_reviewed.csv` | `extraction_bari_v0.2.csv` |
 
 - *extracted*: rows written by Claude, one measure per row with quote and PDF page.
 - *checked in code*: same rows plus the automatic checks (`scripts/mufpp_extraction.py check`).

@@ -2,8 +2,8 @@
 """MUFPP measure extraction: OCR of scanned acts, automatic checks, review sheet, scores.
 
     python scripts/mufpp_extraction.py ocr MI_003          # needs the tesseract CLI (+ ita)
-    python scripts/mufpp_extraction.py check eval/mufpp/extraction_v0.2.csv
-    python scripts/mufpp_extraction.py score eval/mufpp/extraction_v0.2_review.xlsx
+    python scripts/mufpp_extraction.py check eval/mufpp/review/extraction_v0.2.csv
+    python scripts/mufpp_extraction.py score eval/mufpp/review/extraction_v0.2_review.xlsx
 
 `check` reads the extraction CSV (one row per measure: city, MUFPP indicator, measure, status,
 doc_id, PDF page, exact quote), checks every quote against the cited page and writes
