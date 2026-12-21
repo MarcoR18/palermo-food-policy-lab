@@ -96,3 +96,20 @@ def test_light_stem_and_question_words():
     assert B.stem("ristorazione") != B.stem("ristoranti")
     assert B.query_terms("Cosa prevede Milano sulla ristorazione scolastica?") == [
         "milan", "ristorazion", "scolastic"]
+
+
+def test_example_answers_are_checked_against_the_cited_pages():
+    pages = {("MI_005", 3): "Milano Ristorazione serve 85.000 pasti al giorno.",
+             ("BA_001", 8): "delibera n. 37/25 del 2025"}
+    titles = {"MI_005": "Food Policy Milano 2015-2020"}
+    ok = ("Milano Ristorazione serves 85,000 meals a day [MI_005 p.3]. "
+          "Bari approved resolution no. 37/25 in 2025 [BA_001 p.8].")
+    assert B.check_example(ok, pages, titles) == []
+    assert B.check_example("It serves 90,000 meals [MI_005 p.3].", pages, titles) == [
+        "number 90,000 not on MI_005 p.3"]
+    assert B.check_example("It started in 2015 [MI_005 p.3].", pages, titles) == []  # title
+    assert B.check_example("A claim with no source.", pages, titles)[0].startswith("no citation")
+    assert B.check_example("Wrong page [MI_005 p.4].", pages, titles) == [
+        "page not in corpus: MI_005 p.4"]
+    two = "An uncited claim. Milano Ristorazione serves 85,000 meals a day [MI_005 p.3]."
+    assert B.check_example(two, pages, titles) == ["no citation: An uncited claim."]

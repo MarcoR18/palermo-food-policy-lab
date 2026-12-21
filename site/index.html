@@ -115,6 +115,11 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .sr-res .txt { font-size: 14px; }
 .sr-res mark { background: none; color: inherit; font-weight: 700; text-decoration: underline;
                text-decoration-color: var(--accent); }
+.sr-ans { border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 8px 8px 0;
+          padding: 10px 14px; margin: 8px 0 14px; font-size: 14.5px; }
+.sr-ans h3 { font-size: 15px; margin: 0 0 6px; }
+.sr-ans .note { margin-top: 6px; }
+.sr-ans a { color: var(--accent); }
 .sr-res details.whole { margin: 4px 0 0; font-size: 13px; }
 .sr-res .found { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 </style>
@@ -169,7 +174,8 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 <section class="panel" id="searchpanel" hidden>
   <p class="sub" style="margin-top:16px">Keyword search in the public food-policy documents of
     Milano, Torino, Roma and Bari and in the MUFPP texts. It finds passages and
-    the PDF page they come from; it does not write answers.</p>
+    the PDF page they come from; it does not write answers.<span id="srexnote" hidden> The explained examples are
+    the exception: short answers written in advance, each sentence citing a PDF page.</span></p>
   <form class="sr-form" id="srform">
     <input id="srq" type="search" placeholder="e.g. Cosa prevede Torino sulla ristorazione scolastica?"
            aria-label="Search the policy documents" autocomplete="off">
@@ -182,6 +188,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
   </form>
   <div class="sr-ex" id="srex"></div>
   <p class="note" id="srstatus"></p>
+  <div class="sr-ans" id="srans" hidden></div>
   <ol class="sr-res" id="srres"></ol>
   <h2>How to read it, and its limits</h2>
   <ul class="limits">
@@ -563,14 +570,33 @@ let SR = null, SRI = null;
 function openSearch() {
   if (SR) return;
   const st = document.getElementById("srstatus");
-  document.getElementById("srex").innerHTML = "Examples: " + EXAMPLES.map(q => `<button type="button">${h(q)}</button>`).join("");
-  document.querySelectorAll("#srex button").forEach(b => b.onclick = () => { document.getElementById("srq").value = b.textContent; runSearch(); });
   document.getElementById("srform").onsubmit = e => { e.preventDefault(); runSearch(); };
   st.textContent = "Loading the index (about 1 MB)...";
   SR = new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "search/search.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); })
     .then(() => fetch("search/index.json")).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(ix => { SRI = ix; window.__sr = PolicySearch.open(ix); st.textContent = `${ix.docs.length} documents, ${ix.passages.length} passages. Type a question or a few words.`; })
+    .then(ix => {
+      SRI = ix; window.__sr = PolicySearch.open(ix);
+      document.getElementById("srexnote").hidden = !(ix.examples || []).length;
+      const ex = (ix.examples || []).length ? ix.examples.map(e => [e.title, e.question]) : EXAMPLES.map(q => [q, q]);
+      document.getElementById("srex").innerHTML = ((ix.examples || []).length ? "Explained examples: " : "Examples: ") +
+        ex.map(([t, q]) => `<button type="button" data-q="${h(q)}">${h(t)}</button>`).join("");
+      document.querySelectorAll("#srex button").forEach(b => b.onclick = () => {
+        document.getElementById("srq").value = b.dataset.q; document.getElementById("srcity").value = ""; runSearch(); });
+      st.textContent = `${ix.docs.length} documents, ${ix.passages.length} passages. Type a question or a few words.`; })
     .catch(() => { st.textContent = "The search index could not be loaded. If you opened the file directly, serve the folder instead: python -m http.server -d site"; });
+}
+// A written example answer, with its citations as links to the PDF pages.
+function answerBox(q) {
+  const box = document.getElementById("srans");
+  const norm = x => PolicySearch.strip(x.toLowerCase()).replace(/[^a-z0-9]+/g, " ").trim();
+  const e = (SRI.examples || []).find(x => norm(x.question) === norm(q));
+  box.hidden = !e;
+  if (!e) { box.innerHTML = ""; return; }
+  const byId = Object.fromEntries(SRI.docs.map(d => [d.id, d]));
+  const cite = (id, p) => { const d = byId[id]; const u = d && d.url.startsWith("https://") ? d.url + (d.pdf ? `#page=${p}` : "") : null;
+    return u ? `<a href="${h(u)}" target="_blank" rel="noopener" title="${h(d.title)}">${h(id)} p.${h(p)}</a>` : `${h(id)} p.${h(p)}`; };
+  const html = e.answer.split(/(\[[A-Z]+_\d+ p\.\d+\])/).map(x => { const m = x.match(/^\[([A-Z]+_\d+) p\.(\d+)\]$/); return m ? `[${cite(m[1], m[2])}]` : h(x); }).join("");
+  box.innerHTML = `<h3>${h(e.title)}</h3><div>${html}</div><p class="note">Written by an AI model (Claude) from the cited pages only, then checked by the author against those pages and in code (every sentence cites a page; every number is on the cited page). The passages below are the plain keyword search.</p>`;
 }
 function hl(text, keep, S) {
   return text.split(/([\p{L}\p{N}]+)/u).map((w, i) => {
@@ -592,6 +618,7 @@ function runSearch() {
   if (!SRI) return;
   const S = window.__sr, q = document.getElementById("srq").value.trim(), c = document.getElementById("srcity").value;
   const st = document.getElementById("srstatus"), out = document.getElementById("srres");
+  answerBox(q);
   if (!q) { out.innerHTML = ""; return; }
   const {ids, info} = S.search(q, 10, c ? [c] : null);
   if (!ids.length) {

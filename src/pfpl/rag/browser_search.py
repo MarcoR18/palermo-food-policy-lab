@@ -210,3 +210,39 @@ def search(
             if r < len(lst) and lst[r] not in out:
                 out.append(lst[r])
     return out[:top_k]
+
+
+# --------------------------------------------------------------------------- examples
+
+CITE = re.compile(r"\[([A-Z]+_\d+) p\.(\d+)\]")
+NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+SENTENCE = re.compile(r"(?<=[.;!?])\s+(?=[A-Z\"“])")  # "no. 8" does not split: digit follows
+
+
+def _num(s: str) -> str:
+    return re.sub(r"[.,]", "", s.rstrip(".,"))
+
+
+def check_example(answer: str, pages: dict[tuple[str, int], str],
+                  titles: dict[str, str]) -> list[str]:
+    """Problems of one written example answer: sentences without a citation, citations of
+    pages that are not in the corpus, numbers absent from the cited pages (or the cited
+    documents' titles). Thousands separators are ignored, so "85,000" matches "85.000"."""
+    problems = []
+    for sent in SENTENCE.split(answer.strip()):
+        cites = [(d, int(p)) for d, p in CITE.findall(sent)]
+        if not cites:
+            problems.append(f"no citation: {sent[:60]}")
+            continue
+        missing = [f"{d} p.{p}" for d, p in cites if (d, p) not in pages]
+        if missing:
+            problems.append(f"page not in corpus: {', '.join(missing)}")
+            continue
+        src = " ".join(pages[c] + " " + titles.get(c[0], "") for c in cites)
+        found = {_num(t) for t in NUMBER.findall(src)}
+        where = ", ".join(f"{d} p.{p}" for d, p in cites)
+        for n in NUMBER.findall(CITE.sub("", sent)):
+            for part in n.split("/"):
+                if part and _num(part) not in found:
+                    problems.append(f"number {part} not on {where}")
+    return problems

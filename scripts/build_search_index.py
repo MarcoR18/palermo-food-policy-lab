@@ -6,9 +6,11 @@
 
 Needs data/processed/rag/chunks.jsonl (scripts/build_rag_index.py). What each document may
 show (full passage, first words only, link only, excluded) is read from
-config/search_rights.csv. The evaluation writes eval/results/browser_search_retrieval.csv
-(rank of the first gold passage per question) and prints the totals next to the figures of
-the full RAG.
+config/search_rights.csv. Written example answers (config/search_examples.csv) are checked
+against data/processed/rag/pages.jsonl: every sentence must cite a page, and every number must
+be on the cited page. Only examples marked reviewed by the author are published.
+The evaluation writes eval/results/browser_search_retrieval.csv (rank of the first gold
+passage per question) and prints the totals next to the figures of the full RAG.
 """
 
 from __future__ import annotations
@@ -58,6 +60,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--out", type=Path, default=ROOT / "site" / "search" / "index.json")
     ap.add_argument("--rights", type=Path, default=ROOT / "config" / "search_rights.csv")
+    ap.add_argument("--examples", type=Path, default=ROOT / "config" / "search_examples.csv")
     ap.add_argument("--eval", action="store_true", help="evaluate on eval/rag_eval_set.csv")
     ap.add_argument("--eval-set", type=Path, default=ROOT / "eval" / "rag_eval_set.csv")
     a = ap.parse_args()
@@ -71,13 +74,14 @@ def main() -> int:
     manifest = {r["doc_id"]: r for r in load_manifest(cfg).to_dict("records")}
     routing = {k: cfg[k] for k in ("city_aliases", "out_of_scope_places")}
     index = B.build_index(chunks, manifest, B.load_rights(a.rights), routing)
+    index["examples"] = examples(a.examples, out_dir(cfg) / "pages.jsonl", manifest)
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
     blob = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
     a.out.write_text(blob, encoding="utf-8")
     shutil.copyfile(JS, a.out.parent / "search.js")  # the page loads it next to the index
     shown = display_counts(index)
-    print(f"{a.out.relative_to(ROOT)}: {len(index['docs'])} documents, "
+    print(f"{a.out}: {len(index['docs'])} documents, "
           f"{len(index['passages'])} passages ({shown}), {len(blob) / 1e6:.1f} MB, "
           f"{len(gzip.compress(blob.encode('utf-8'))) / 1e6:.2f} MB gzip")
 
@@ -92,6 +96,30 @@ def main() -> int:
         print("Full RAG on the same items (eval/README.md): hybrid R@5 28/36, "
               "hybrid + reranker R@5 31/36")
     return 0
+
+
+def examples(path: Path, pages_path: Path, manifest: dict) -> list[dict]:
+    """Checked example answers; only the reviewed ones are returned for the page."""
+    if not path.exists():
+        return []
+    ex = pd.read_csv(path, dtype=str, keep_default_na=False)
+    with open(pages_path, encoding="utf-8") as f:
+        pages = {(r["doc_id"], r["page"]): r["text"] for r in map(json.loads, f)}
+    titles = {d: m["title"] for d, m in manifest.items()}
+    out, bad = [], False
+    for r in ex.itertuples():
+        problems = B.check_example(r.answer, pages, titles)
+        reviewed = r.reviewed.strip().lower() == "true"
+        for p in problems:
+            print(f"  example {r.qid}: {p}")
+        bad |= bool(problems) and reviewed
+        if reviewed and not problems:
+            out.append({"qid": r.qid, "question": r.question, "title": r.title, "answer": r.answer})
+    if bad:
+        raise SystemExit("a reviewed example answer fails the checks: fix it or unmark it")
+    n_rev = int((ex["reviewed"].str.strip().str.lower() == "true").sum())
+    print(f"examples: {len(ex)} written, {n_rev} reviewed, {len(out)} published")
+    return out
 
 
 def display_counts(index: dict) -> str:
