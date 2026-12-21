@@ -82,6 +82,15 @@ correggere (3%, wrong indicator: R026 30 -> 24), 1 da eliminare (3%, R020: agric
 of Roma, a figure, not a measure). Files: `extraction_roma_v0.1_reviewed.csv` (verdicts),
 `extraction_roma_v0.2.csv` (32 rows, 20 indicators).
 
+## Bari (BA_001 + BA_005, reviewed by the author 2026-12-21)
+
+25 rows extracted, 2 `low` discarded before review, 23 reviewed: 23 corretta (100%). Files:
+`extraction_bari_v0.1_reviewed.csv` (verdicts), `extraction_bari_v0.2.csv` (23 rows, 13
+indicators; 17 `draft`, 6 `committed`).
+
+Across the four cities, `high`/`medium` rows only: 129 of 137 corretta (94%), 7 corrected,
+1 removed.
+
 ## Limits
 
 * Coverage differs by city (Milano 10 documents, Bari 7 listed, Roma 6, Torino 4); more pages give more
