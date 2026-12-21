@@ -27,7 +27,7 @@ international pact on urban food policy; Palermo is one of its cities:
    dashboard, each MUFPP area shows Palermo's figures next to what the other cities' documents
    say.
 
-Only open data and public documents. Data date: dashboard 2026-12-18, matrix 2026-12-21.
+Only open data and public documents. Data date: dashboard and matrix 2026-12-21.
 
 **In short**
 
@@ -114,8 +114,10 @@ each:
   checked were real more often (78%, 95% CI 63–94%): the low-access figure is more likely too
   high than too low.
 - School data cover state schools only (Ministry of Education 2024/25); 89% of primary pupils
-  (23,810 of 26,772) are in schools located on the map, but only 79% (21,180) in schools that
-  fall inside a quartiere; the rest count only in the city figure. *Tempo pieno* is a proxy for school meals,
+  (23,810 of 26,772) are in schools located on the map and 85% (22,698) in schools assigned to a
+  quartiere (inside one or within 100 m of its edge); 8 schools placed 1–5 km outside the city,
+  most likely on a street of the same name elsewhere, count only in the city figure, like the
+  schools not located. *Tempo pieno* is a proxy for school meals,
   not a count of meals served.
 - Food-aid points are sites, not people helped; 27 of the 212 sites could not be located.
 - Walking distance ignores prices, opening hours, cars and delivery. Residents are spread
