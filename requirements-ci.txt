@@ -4,6 +4,7 @@
 geopandas>=1.0
 pyogrio>=0.9
 shapely>=2.0
+duckdb>=1.4          # SQL cross-check of the quartiere counts (spatial extension)
 pandas>=2.2
 requests>=2.32
 pyyaml>=6.0

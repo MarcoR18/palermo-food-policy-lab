@@ -50,6 +50,7 @@ by the scripts; nothing proprietary is needed.
 │   ├── geocode_schools.py          # school addresses -> points (Nominatim)
 │   ├── build_dashboard_data.py     # quartiere tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
+│   ├── sql_crosscheck.py           # quartiere counts recomputed in DuckDB spatial SQL
 │   ├── city_tempo_pieno.py         # tempo pieno share for the five cities (MIM national files)
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
 │   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
@@ -67,7 +68,7 @@ by the scripts; nothing proprietary is needed.
 │   ├── mufpp_extraction.py         # OCR, quote checks, review sheet, correction rate
 │   └── validate.py                 # validates eval set and population table
 ├── site/                           # the published dashboard (GitHub Pages)
-├── src/pfpl/                       # reusable package code
+├── src/pfpl/                       # reusable package code (SQL queries in src/pfpl/sql/)
 └── tests/                          # offline tests (Overpass mocked)
 ```
 
@@ -153,6 +154,28 @@ Under each area, "What the other cities' policy documents say" lists the measure
 (measure, quote, document page) for the cities whose extraction the author has reviewed;
 a city is added by listing its reviewed file in
 [`config/matrix_reviewed.csv`](../config/matrix_reviewed.csv).
+
+### SQL cross-check (DuckDB spatial)
+
+```bash
+python scripts/sql_crosscheck.py --demo   # synthetic city, offline
+python scripts/sql_crosscheck.py          # real data, after build_dashboard_data.py
+```
+
+The quartiere counts of the dashboard are recomputed in SQL from the same inputs:
+sections dissolved into quartieri ([`quartieri.sql`](../src/pfpl/sql/quartieri.sql)),
+outlets, food-aid points and schools assigned to quartieri with the 100 m snap for schools
+([`assign_points.sql`](../src/pfpl/sql/assign_points.sql)), population, counts and canteen
+shares per quartiere plus the city row in one `GROUPING SETS` query
+([`quartiere_table.sql`](../src/pfpl/sql/quartiere_table.sql)). The script compares every
+value with the geopandas functions run on the same inputs and with the published
+`quartieri.csv`. Run of 2026-12-21 on the author's data: 15 columns x 26 rows, 0
+differences from geopandas, 0 from the published table beyond its 4th decimal; polygons
+identical (largest difference 0.00 m²). Walking distances stay in Python: DuckDB spatial
+has no routing on a street network. The tables are also saved in
+`data/processed/sql_crosscheck/palermo.duckdb` for querying. The first run downloads the
+spatial extension; on a machine that cannot reach extensions.duckdb.org,
+`pip install duckdb-extension-spatial` provides it.
 
 ## OSM completeness audit
 
