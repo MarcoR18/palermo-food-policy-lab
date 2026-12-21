@@ -75,6 +75,13 @@ rule applied after the fact (only `high`/`medium` rows): 41 of 46 corretta (89%)
 `extraction_torino_v0.1_reviewed.csv` (verdicts), `extraction_torino_v0.2.csv` (35 rows, 19
 indicators).
 
+## Roma (RM_001 + RM_002, reviewed by the author 2026-12-21)
+
+38 rows extracted, 5 `low` discarded before review, 33 reviewed: 31 corretta (94%), 1 da
+correggere (3%, wrong indicator: R026 30 -> 24), 1 da eliminare (3%, R020: agricultural area
+of Roma, a figure, not a measure). Files: `extraction_roma_v0.1_reviewed.csv` (verdicts),
+`extraction_roma_v0.2.csv` (32 rows, 20 indicators).
+
 ## Limits
 
 * Coverage differs by city (Milano 10 documents, Bari 7 listed, Roma 6, Torino 4); more pages give more
