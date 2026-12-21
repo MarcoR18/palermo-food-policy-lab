@@ -106,10 +106,10 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 <body>
 <header>
   <h1>Where is Palermo's food system uncovered?</h1>
-  <p class="sub">Quartiere-level indicators from open data, part of the
+  <p class="sub">Indicators from open data for Palermo's 25 quartieri and the whole city, part of the
     <a href="https://github.com/MarcoR18/palermo-food-policy-lab">Palermo Food Policy Lab</a>.
-    The companion question, what Milano, Torino, Roma and Bari have done on the same themes,
-    is answered by the policy matrix in the repository.</p>
+    The tab "City level, 6 MUFPP areas" puts Palermo's figures next to what Milano, Torino,
+    Roma and Bari have done on the same themes, with quotes from their policy documents.</p>
   <nav id="tabs"></nav>
 </header>
 
@@ -170,7 +170,7 @@ const IND = {
     fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
     classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
     band: ["low_access_p05", "low_access_p95"],
-    note: "Average walk above 1 km to the nearest supermarket, greengrocer, butcher/fishmonger or market. Line = 5th-95th percentile band."
+    note: "Share of residents living in census sections where the average walk to the nearest supermarket, greengrocer, butcher/fishmonger or market is above 1 km. Line = 5th-95th percentile band."
   },
   dist_fresh_m: {
     label: "Average walk to the nearest fresh-food shop",
@@ -201,7 +201,7 @@ const IND = {
     fmt: pct, breaks: [0.01, 0.05, 0.10, 0.20], worseHigh: true,
     classes: ["< 1%", "1-5%", "5-10%", "10-20%", "20% or more"],
     band: ["share_far_aid", "share_far_aid_strict"],
-    note: "Average walk above 1 km on the street network to the nearest site that distributes EU food aid or other listed point. Line = up to the value without the sites placed only on long streets. Dots = the sites; click one for its source."
+    note: "Share of residents living in census sections where the average walk on the street network is above 1 km to the nearest site that distributes EU food aid or other listed point. Line = up to the value without the sites placed only on long streets. Dots = the sites; click one for its source."
   },
   dist_aid_m: {
     label: "Average walk to the nearest food-aid point",
@@ -261,7 +261,7 @@ const THEMES = {
     kpis: c => {
       const f = meta.food_aid || {};
       return [[num(f.n_parcels_listed), "sites distributing EU food aid in the Ministry of Labour list (February 2024)"],
-        [pct(c.share_far_aid), `of residents live more than 1 km on foot from the nearest food-aid point (up to ${pct(c.share_far_aid_strict)} without the less precise sites)`],
+        [pct(c.share_far_aid), `of residents live in census sections where the average walk to the nearest food-aid point is above 1 km (up to ${pct(c.share_far_aid_strict)} without the less precise sites)`],
         [num(c.dist_aid_m) + " m", "average walk to the nearest food-aid point"],
         [num(f.n_meals), "canteens and other services named in other public documents (hand list)"]];
     },
@@ -435,7 +435,7 @@ function drawTheme() {
 }
 
 document.getElementById("foot").innerHTML = (meta.sources || []).join(" &middot; ") +
-  `<br>Built ${meta.date} from the repository's scripts.` + (meta.synthetic_demo ? " <b>SYNTHETIC DEMO DATA, not Palermo.</b>" : "");
+  `<br>Data tables built ${meta.date} from the repository's scripts.` + (meta.synthetic_demo ? " <b>SYNTHETIC DEMO DATA, not Palermo.</b>" : "");
 // city level: one card per indicator, Palermo highlighted, grouped by MUFPP area
 const AREAS = [["governance", "Governance"], ["diets", "Sustainable diets and nutrition"],
   ["equity", "Social and economic equity"], ["production", "Food production"],
