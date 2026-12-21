@@ -115,11 +115,9 @@ Downloads, the full pipeline, the folder layout and all settings:
 [sources and licences](docs/data_sources.md). CI runs `ruff` and `pytest` on every push; it
 checks the code, not the analysis, which needs the downloads.
 
-## How this was built (AI assistance)
+## How this was built
 
-This project was developed with [Claude Code](https://claude.com/claude-code), Anthropic's
-AI coding assistant, which wrote the code. The author directed the work and checked the AI's
-output by hand; the checks are in the repository:
+The author directed the work and checked the AI's output by hand; the checks are in the repository:
 
 - **73 Overture places** in 20 census sections checked one by one against web maps: only 45% were
   real shops, so Overture is weighted, not trusted
@@ -142,7 +140,7 @@ Who did what:
   Places); choice of data sources; running the pipelines on real data; review of the
   results, their interpretation and limits; final decision on every change (all pull
   requests are reviewed and merged by the author).
-- **Claude Code**: wrote the code (`src/`, `scripts/`, `tests/`) and the configuration
+- **[Claude Code](https://claude.com/claude-code)** (Anthropic's AI coding assistant): wrote the code (`src/`, `scripts/`, `tests/`) and the configuration
   files, under the author's direction. Commits authored by `Claude` in the git history
   are this code.
 - **Documentation** (this README, `docs/`, `eval/README.md`, the evaluation questions in
