@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """Validate project tables.
 
-    python scripts/validate.py eval eval/rag_eval_set.template.csv         # structure
     python scripts/validate.py eval eval/rag_eval_set.csv --strict         # before evals
     python scripts/validate.py population data/processed/population_by_zone.csv
     python scripts/validate.py manifest data/raw/docs/corpus_manifest.csv \

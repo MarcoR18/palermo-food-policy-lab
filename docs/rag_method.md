@@ -25,7 +25,8 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
 
 1. **Extraction** – `pypdf` page by page (1-based PDF page = citation page); HTML main content
    via the standard library parser. `corpus_qa.csv` reports words and empty pages per document:
-   a high `empty_share` means scanned/image pages that are **not indexed** (no OCR in v1).
+   a high `empty_share` means scanned/image pages that are **not indexed** (OCR is used only
+   for the MUFPP extraction).
 2. **Chunking** – 180 words, 40 overlap, never across pages, so `[doc_id p.N]` always points
    to one physical page. Each passage is prefixed with `[city | title]` before indexing.
 3. **Retrieval** – hybrid: BM25 (accent-free tokens, Italian/English stopwords, light
@@ -35,10 +36,10 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
    results are interleaved city by city so each one is represented. MUFPP documents are added
    when the question mentions the Pact.
    *Reranking (optional, `retrieval.reranker`)*: a multilingual cross-encoder re-scores the
-   best 30 fused candidates (per city for comparisons) and keeps the best `top_k`. Two models
-   are compared before one is switched on: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`
-   (118M parameters, ~0.5 GB, fast on CPU) and `BAAI/bge-reranker-v2-m3` (568M, ~2.3 GB,
-   slower). A reranker only reorders what BM25 or the embeddings already found: it cannot fix
+   best 30 fused candidates (per city for comparisons) and keeps the best `top_k`. On by
+   default: `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (118M parameters, ~0.5 GB, 2.7 s per
+   question on CPU), chosen over `BAAI/bge-reranker-v2-m3` (568M, ~2.3 GB, 18 times slower)
+   on measured retrieval (decision 28, [`eval/README.md`](../eval/README.md)). A reranker only reorders what BM25 or the embeddings already found: it cannot fix
    a gold page that is missing from the 30 candidates.
 4. **Generation** – backends:
    * `extractive` (default, no LLM): top sentences of the best passages, each cited. Cannot
@@ -48,7 +49,7 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
      dropped and counted; `NOT_IN_CORPUS` when the passages are insufficient. The output counts
      as an abstention only when the marker comes first; a marker appended after a real answer
      is removed with what follows it and flagged (`stray_marker`).
-   * `anthropic` (optional): a Claude model through the Anthropic API (default
+   * `anthropic` (optional, not run yet): a Claude model through the Anthropic API (default
      `claude-opus-5-5`, effort `medium`). Same prompts and checks; credentials only from the
      environment; the id of the model that answered is stored per item.
    * `openai_compat` (optional): any OpenAI-compatible endpoint (Mistral, Groq, Together,
@@ -93,32 +94,17 @@ Reviewers should still read around the candidates, not just accept them.
 
 `--calibrate` suggests the extractive abstention threshold that maximises balanced accuracy
 between answerable and unanswerable items. It is tuned on the evaluation set itself, so it is
-optimistic: freeze ~30% of the items as held-out before tuning anything.
+optimistic: no held-out split was kept.
 
-## MUFPP indicator matrix (`scripts/build_mufpp_matrix.py`)
+## MUFPP similarity screening (`scripts/build_mufpp_matrix.py`)
 
-Screening only. The published matrix comes from measure extraction: see
-[`mufpp_extraction.md`](mufpp_extraction.md).
-
-`config/mufpp_indicators.yaml` holds the 44 indicators of the MUFPP Monitoring Framework,
-with verbatim titles from the official MUFPP site and the recommended actions they belong to.
-The `search_it` field adds Italian search terms written for this project (not official text).
-
-For each city × indicator the script retrieves the 3 best passages *from that city's documents
-only* and labels the cell `evidence` / `weak` / `none` from the best dense similarity
-(provisional thresholds in `config/rag.yaml`). Every cell keeps citations and a snippet.
-
-This is a **screening** tool:
-* similarity measures topical closeness, not whether a policy exists, is adopted or funded;
-  a passage *discussing* food deserts is not *a measure* of food deserts;
-* quantitative indicators (e.g. % food-insecure households) are rarely in policy documents:
-  `none` often means "not in these documents", not "the city does not do it";
-* a richer corpus (Milano) gets more `evidence` cells mechanically.
-
-Validation: fill `status_human` (yes / partial / no) for a sample by reading the cited page,
-then `--score-human` reports accuracy, Cohen's kappa, precision/recall of `evidence`, and a
-suggested threshold. Publish only reviewed cells; report the agreement figures with them.
-With `--no-dense` (BM25 only) labels are lexical and only `weak`/`none`: not meaningful.
+A search aid, not the published matrix (that comes from measure extraction:
+[`mufpp_extraction.md`](mufpp_extraction.md), decision 33). For each city × indicator of
+`config/mufpp_indicators.yaml` (44 indicators, titles verbatim from the MUFPP site, Italian
+search terms in `search_it` written for this project) it retrieves the 3 best passages from
+that city's documents and labels the cell `evidence` / `weak` / `none` by dense similarity.
+Similarity measures topic, not whether a measure exists or was adopted, and a richer corpus
+(Milano) gets more `evidence` cells mechanically.
 
 ## Known limits and risks
 

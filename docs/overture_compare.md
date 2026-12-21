@@ -54,12 +54,12 @@ manual count (no download, many hours, no city-wide picture).
      reliability of their band), overall, for healthy/fresh food and per category;
    * **low-access share** recomputed on the walking network after adding the Overture-only
      healthy/fresh places: all of them, confidence ≥ 0.5, ≥ 0.7, and 40 random draws where each
-     place is kept with the checked reliability of its band.
+     place is kept with the checked reliability (overall, or of its confidence band).
 
-## Results (Palermo, run of 2026-12-15)
+## Results
 
-Overture release as in `palermo_places_overture.meta.json`; OSM download of 2026-12-11.
-Only aggregate numbers are reported here.
+Overture release 2026-11-18.0 (stored in `palermo_places_overture.meta.json`); OSM download of
+2026-12-11; manual check 2026-12-15. Only aggregate numbers are reported.
 
 **City-wide overlap.** 41,137 Overture places in the municipality, 1,665 open food places
 after classification (74 more flagged closed and dropped); 572 OSM food outlets.
@@ -109,96 +109,54 @@ The 0.3–0.5 band scoring above 0.5–0.7 is noise from small numbers (9 places
 | small grocery | 102 | 254 | 29% |
 | specialty (organic, frozen) | 2 | 26 | 7% |
 
-**Low-access population share** (walking distance > 1 km to the nearest healthy/fresh outlet):
+**Low-access population share** (walking distance > 1 km to the nearest healthy/fresh
+outlet), recomputed on the walking network after adding Overture-only healthy/fresh places:
 
 | outlets used | low-access share |
 |---|---:|
-| OSM only (published first run) | 13.1% |
+| OSM only (first run) | 13.1% |
 | OSM + all Overture-only healthy/fresh places | 2.0% |
-| OSM + Overture-only, confidence ≥ 0.5 | 2.0% |
-| OSM + Overture-only, confidence ≥ 0.7 | 2.6% |
-| OSM + Overture-only kept at checked reliability (40 draws) | **4.2%** (5th–95th pct 3.1 – 6.0%) |
+| OSM + Overture-only, each kept with the overall precision, 45% (40 draws) — **published** | **4.8%** (5th–95th pct 3.4–6.5%) |
+| OSM + Overture-only, each kept with the precision of its confidence band (40 draws) | 4.2% (3.1–6.0%) |
+| OSM + Overture-only after any of the filters below, precision-weighted | 4.5–5.3% |
 
 **Reading.** OSM holds roughly half of Palermo's food shops (less for minimarkets), so the
-OSM-only low-access share of 13.1% is a strong overestimate. The best estimate is about 4%
-(3–6%) of residents more than 1 km on foot from a healthy/fresh food shop. Even the upper end
-is less than half of the OSM-only figure, so the conclusion does not depend on the width of
-the interval. Food-desert sections found with OSM alone should be read as candidates, not as
-findings.
+OSM-only figure of 13.1% is a strong overestimate. The best estimate is about 5% of residents
+(3.4–6.5%). Even the upper end is about half of the OSM-only figure, so the conclusion does not
+depend on the weighting or on the filter. The overall precision (45%) is lower than the
+healthy/fresh one (14 of 18), so the published share leans high. Food-desert sections found
+with OSM alone are candidates, not findings.
 
-**Specific limits of this run**
+**Filters on Overture-only places** (`scripts/overture_filter_eval.py`, `config/overture.yaml`;
+same 73 decided places). Every filter is reported and none is picked as "best" on these places
+(author's decision, 2026-12-16, decision 32). `operating_status` adds nothing (the 74 places
+marked closed are already dropped; places marked "open", all from BrightQuery, were real 10
+times in 30, those without a status 23 in 43), and source update dates are the same for every
+place in this release.
 
-* 20 sections and 73 decided places: per-band intervals are wide.
-* None of the 4 food-desert sections in the sample had an Overture-only place inside its
-  circle, so the reliability applied in peripheral low-access areas is borrowed from the rest
-  of the city.
-* The optional count of shops missing from both sources was not filled: completeness figures
-  stay upper bounds and the low-access share may still be slightly overestimated.
-* One person checked all places, with Google Maps (pin, reviews, Street View) as the only
-  reference; listings and imagery can be months or years old. Rules used for borderline cases:
-  the activity at the Overture pin (about 30 m) counts, not search results elsewhere; "real"
-  needs no "permanently closed" label and a sign of activity in the last 1–2 years; the main
-  activity decides (bakery with deli = food; rosticceria, friggitoria, bar, pastry shop =
-  not food for this study).
-* The classifier put one supplements shop among small groceries; such errors are caught by
-  the check (verdict "not food") but still lower the measured reliability.
+| filter | checked kept | real | precision | 95% CI (Wilson) | 95% CI (sections) | real shops kept | fresh real/kept | city Overture-only kept | low-access share |
+|---|---:|---:|---:|---|---|---:|---:|---:|---|
+| none | 73 | 33 | 45% | 34–57% | 32–55% | 100% | 14/18 | 1,373 | 4.8% (3.4–6.5%) |
+| confidence ≥ 0.5 | 60 | 29 | 48% | 36–61% | 33–59% | 88% | 13/16 | 1,262 | 4.6% (3.4–7.0%) |
+| confidence ≥ 0.6 * | 42 | 25 | 60% | 44–73% | 38–73% | 76% | 12/13 | 904 | 4.8% (3.1–8.1%) |
+| confidence ≥ 0.7 | 35 | 22 | 63% | 46–77% | 43–76% | 67% | 11/12 | 830 | 4.8% (3.4–7.3%) |
+| confidence ≥ 0.8 * | 33 | 22 | 67% | 50–80% | 44–81% | 67% | 11/12 | 709 | 4.5% (3.2–6.3%) |
+| drop BrightQuery-only * | 48 | 25 | 52% | 38–66% | 34–64% | 76% | 12/13 | 976 | 4.9% (4.0–9.0%) |
+| both (≥ 0.6, no BrightQuery-only) * | 34 | 21 | 62% | 45–76% | 40–75% | 64% | 11/11 | 789 | 5.3% (3.5–7.4%) |
 
-## Filters on Overture-only places (run of 2026-12-16)
+\* added after a first look at the checked places: their precision is optimistic. Low-access
+share: each kept place added with probability equal to the filter's precision (40 draws, median
+and 5th–95th percentile).
 
-Question: does a simple filter remove the closed and non-food places that make up most of
-the Overture-only errors? `scripts/overture_filter_eval.py`, filters in `config/overture.yaml`,
-same 73 decided places from 13 sections as above. Every filter is reported; none is picked as
-"best" on these places (author's decision, 2026-12-16).
-
-* **operating_status** gives nothing more: the 74 places marked closed are already dropped.
-  Of the rest, the places marked "open" (all from BrightQuery) were real 10 times in 30, those
-  without a status 23 in 43.
-* **Source update dates** are the same for every place in this release, so they cannot
-  separate stale records.
-
-| filter | checked kept | real | precision | 95% CI (Wilson) | 95% CI (sections) | real shops kept | fresh real/kept | city Overture-only kept |
-|---|---:|---:|---:|---|---|---:|---:|---:|
-| none | 73 | 33 | 45% | 34–57% | 32–55% | 100% | 14/18 | 1,373 |
-| confidence ≥ 0.5 | 60 | 29 | 48% | 36–61% | 33–59% | 88% | 13/16 | 1,262 |
-| confidence ≥ 0.6 * | 42 | 25 | 60% | 44–73% | 38–73% | 76% | 12/13 | 904 |
-| confidence ≥ 0.7 | 35 | 22 | 63% | 46–77% | 43–76% | 67% | 11/12 | 830 |
-| confidence ≥ 0.8 * | 33 | 22 | 67% | 50–80% | 44–81% | 67% | 11/12 | 709 |
-| drop BrightQuery-only * | 48 | 25 | 52% | 38–66% | 34–64% | 76% | 12/13 | 976 |
-| both (≥ 0.6, no BrightQuery-only) * | 34 | 21 | 62% | 45–76% | 40–75% | 64% | 11/11 | 789 |
-
-\* added after a first look at the checked places: their precision is optimistic.
-
-**Low-access share** with the Overture-only healthy/fresh places kept by each filter, each
-place kept with probability equal to the filter's precision (40 draws; median and 5th–95th
-percentile). OSM only: 13.1%.
-
-| filter | all kept places added | precision-weighted |
-|---|---:|---:|
-| none | 2.0% | 4.8% (3.4–6.5%) |
-| confidence ≥ 0.5 | 2.0% | 4.6% (3.4–7.0%) |
-| confidence ≥ 0.6 | 2.5% | 4.8% (3.1–8.1%) |
-| confidence ≥ 0.7 | 2.6% | 4.8% (3.4–7.3%) |
-| confidence ≥ 0.8 | 2.6% | 4.5% (3.2–6.3%) |
-| drop BrightQuery-only | 2.7% | 4.9% (4.0–9.0%) |
-| both | 2.8% | 5.3% (3.5–7.4%) |
-
-**Reading.** A confidence threshold of 0.6–0.8 raises precision from 45% to about 60–67%,
-but throws away a quarter to a third of the real shops, and the intervals of neighbouring
-filters overlap. The low-access share stays between 4.5% and 5.3% whatever the filter, so
-the conclusion of the previous section (about 4–5% instead of 13.1%) does not depend on the
-filter. A filter matters only if Overture places are drawn on a map one by one.
-
-**Limits.** Filters are described and measured on the same 73 places (13 sections); there is
-no independent test set. Only 18 checked places are healthy/fresh. The weighting uses the
-precision over all categories, lower than the healthy/fresh one (14/18), so the weighted
-shares lean high. With no filter this method gives 4.8% instead of the 4.2% above, which
-weighted each place by its confidence band. 40 draws make the 95th percentiles noisy. The
-check refers to Overture release 2026-11-18.0.
+A threshold of 0.6–0.8 raises precision from 45% to 60–67% but drops a quarter to a third of
+the real shops, and neighbouring filters' intervals overlap. A filter matters only if Overture
+places are drawn on a map one by one.
 
 ## Limits and risks
 
-* **Upper bound**: shops missing from both OSM and Overture are not counted, so true OSM
-  completeness is lower. The optional per-section count of such shops shows how large this is.
+* **Upper bound**: shops missing from both OSM and Overture are not counted (the optional
+  per-section count was not filled), so true OSM completeness is lower and the low-access share
+  may still be slightly high.
 * **OSM precision assumed 1** in the completeness formula: closed shops still in OSM are not
   subtracted (the original audit sheet can measure it).
 * **Chain list**: a supermarket with an unknown or missing name stays a small grocery, and an
@@ -212,7 +170,17 @@ check refers to Overture release 2026-11-18.0.
   same street. Hence the 25/50/100 m comparison.
 * **Confidence** scores are not comparable across Overture sources: used only as bands, with
   reliability measured per band.
-* **Sample of 20 sections**, one auditor, web maps as reference (can be outdated): intervals
-  are wide; Google Maps is used only as a manual, private check and declared here.
+* **Sample of 20 sections**, 73 decided places, one auditor: per-band intervals are wide, and
+  filters are described and measured on the same places (no independent test set; only 18
+  are healthy/fresh). 40 draws make the 95th percentiles noisy.
+* **No Overture place in the 4 food-desert sections sampled**: the precision applied in
+  peripheral low-access areas is borrowed from the rest of the city.
+* **Reference**: Google Maps (pin, reviews, Street View), by hand and in private, no names or
+  positions copied; listings and imagery can be years old. Borderline rules: the activity at
+  the Overture pin (about 30 m) counts; "real" needs no "permanently closed" label and a sign of
+  activity in the last 1–2 years; the main activity decides (bakery with deli = food;
+  rosticceria, friggitoria, bar, pastry shop = not food).
+* **Classifier errors** (e.g. one supplements shop among small groceries) are caught by the
+  check as "not food" but lower the measured precision.
 * **Licences**: combining OSM (ODbL) with Overture in a derived database would trigger ODbL
   share-alike; the repository publishes only aggregate statistics, not the joined data.

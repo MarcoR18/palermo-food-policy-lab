@@ -537,11 +537,8 @@ def main() -> int:
     rerank = rc["enabled"] if a.rerank is None else a.rerank
 
     if not a.eval.exists():
-        print(
-            f"{a.eval} not found: copy eval/rag_eval_set.template.csv to eval/rag_eval_set.csv"
-            " and fill the gold fields (scripts/find_evidence.py helps). Using the template."
-        )
-        a.eval = ROOT / "eval" / "rag_eval_set.template.csv"
+        print(f"{a.eval} not found")
+        return 1
     ev = read_csv_any(a.eval, dtype=str).fillna("")
     eval_sha = hashlib.sha256(a.eval.read_bytes()).hexdigest()[:12]
     if a.qids:

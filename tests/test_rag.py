@@ -353,7 +353,7 @@ def test_cohen_kappa_perfect_and_chance():
 def test_manifest_valid_and_covers_eval_cities():
     errs = validate_manifest(
         ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv",
-        ROOT / "eval" / "rag_eval_set.template.csv",
+        ROOT / "eval" / "rag_eval_set.csv",
     )
     assert errs == []
 
