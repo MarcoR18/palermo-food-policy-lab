@@ -5,10 +5,12 @@ cannot run there. This module builds a small index that the page searches with B
 plain JavaScript (``src/pfpl/templates/search.js``), and runs the very same search in
 Python so that it can be evaluated on the gold set with the code of ``evaluate.py``.
 
-Stemming happens only here, at build time: the index stores, for every word form of the
-corpus, its Snowball Italian stem. The page looks query words up in that table, so it needs
-no stemmer of its own. A query word that never occurs in the corpus is kept as it is; it
-cannot match a passage anyway unless another form shares its stem, which is a known loss.
+Words are matched on a light stem: accents and case removed, and for words of five letters
+or more the final vowel (or -he/-hi) dropped, so "mensa" finds "mense" and "scolastica" finds
+"scolastiche", while "ristorazione" and "ristoranti" stay apart. Snowball Italian stemming was
+tried first (2026-12-21): one more question in the top 5 of the gold set, within noise, but it
+merged words such as "ristorazione"/"ristoranti", and the author found the results off topic.
+Common question words ("prevede", "previsti", ...) are dropped from the query only.
 
 What each document may show is set in ``config/search_rights.csv``:
 
@@ -44,22 +46,25 @@ def words(s: str) -> list[str]:
     return out
 
 
-def stem_table(texts: list[str]) -> dict[str, str]:
-    """Snowball Italian stem of every word form in `texts` (keys accent-free)."""
-    import snowballstemmer
-
-    st = snowballstemmer.stemmer("italian")
-    table: dict[str, str] = {}
-    for t in texts:
-        for w in WORD.findall(t.lower()):
-            a = strip_accents(w)
-            if len(a) >= 2 and a not in STOPWORDS and a not in table:
-                table[a] = strip_accents(st.stemWord(w))
-    return table
+def stem(w: str) -> str:
+    """Light stem of an accent-free word (same rule in search.js)."""
+    return re.sub(r"(he|hi|[aeio])$", "", w) if len(w) > 4 else w
 
 
-def terms(s: str, table: dict[str, str]) -> list[str]:
-    return [table.get(w, w) for w in words(s)]
+def terms(s: str) -> list[str]:
+    return [stem(w) for w in words(s)]
+
+
+# Words of questions that say nothing about the topic; dropped from the query only.
+QUESTION_WORDS = frozenset(
+    "prevede prevedono previsto prevista previsti previste fa fanno fatto fatta fatti citati "
+    "citato citata citate esiste esistono ha hanno viene vengono stato stata stati state "
+    "sul sulla sui sulle riguardo dice dicono what which does".split()
+)
+
+
+def query_terms(q: str) -> list[str]:
+    return list(dict.fromkeys(stem(w) for w in words(q) if w not in QUESTION_WORDS))
 
 
 def load_rights(path: str | Path) -> dict[str, dict[str, str]]:
@@ -91,7 +96,6 @@ def build_index(
         raise ValueError(f"no row in search_rights.csv for: {', '.join(missing)}")
     keep = [c for c in chunks if rights[c.doc_id]["display"] != "exclude"]
     bodies = [f"{c.city} {c.title} {c.text}" for c in keep]
-    table = stem_table(bodies)
     doc_ids = sorted({c.doc_id for c in keep})
     docs = []
     for d in doc_ids:
@@ -104,7 +108,7 @@ def build_index(
                 "issuer": m.get("issuer", ""),
                 "date": m.get("date", ""),
                 "url": m["url"],
-                "pdf": m["url"].lower().split("?")[0].endswith(".pdf"),
+                "pdf": m.get("local_path", m["url"]).lower().endswith(".pdf"),
                 "display": r["display"],
                 "rights": r["basis"],
             }
@@ -116,7 +120,7 @@ def build_index(
         ws = c.text.split()
         text = c.text if disp == "full" else " ".join(ws[:head_words]) if disp == "head" else ""
         passages.append([pos[c.doc_id], c.page, text, len(ws) > head_words and disp == "head"])
-        tt = terms(body, table)
+        tt = terms(body)
         lengths.append(len(tt))
         for t, n in Counter(tt).items():
             inv.setdefault(t, []).extend([pid, n])
@@ -124,8 +128,7 @@ def build_index(
         "version": 1,
         "bm25": {"k1": k1, "b": b, "avgdl": sum(lengths) / max(len(lengths), 1)},
         "stopwords": sorted(STOPWORDS),
-        # only the forms whose stem differs from the form itself
-        "stems": {w: s for w, s in sorted(table.items()) if w != s},
+        "question_words": sorted(QUESTION_WORDS),
         "routing": routing,
         "docs": docs,
         "passages": passages,
@@ -161,9 +164,8 @@ def scores(index: dict[str, Any], query: str) -> dict[int, float]:
     """BM25 (Okapi) score of every passage that contains at least one query term."""
     p = index["bm25"]
     n = len(index["lengths"])
-    stems = index["stems"]
     out: dict[int, float] = {}
-    for t in dict.fromkeys(stems.get(w, w) for w in words(query)):
+    for t in query_terms(query):
         post = index["postings"].get(t)
         if not post:
             continue
@@ -208,3 +210,39 @@ def search(
             if r < len(lst) and lst[r] not in out:
                 out.append(lst[r])
     return out[:top_k]
+
+
+# --------------------------------------------------------------------------- examples
+
+CITE = re.compile(r"\[([A-Z]+_\d+) p\.(\d+)\]")
+NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+SENTENCE = re.compile(r"(?<=[.;!?])\s+(?=[A-Z\"“])")  # "no. 8" does not split: digit follows
+
+
+def _num(s: str) -> str:
+    return re.sub(r"[.,]", "", s.rstrip(".,"))
+
+
+def check_example(answer: str, pages: dict[tuple[str, int], str],
+                  titles: dict[str, str]) -> list[str]:
+    """Problems of one written example answer: sentences without a citation, citations of
+    pages that are not in the corpus, numbers absent from the cited pages (or the cited
+    documents' titles). Thousands separators are ignored, so "85,000" matches "85.000"."""
+    problems = []
+    for sent in SENTENCE.split(answer.strip()):
+        cites = [(d, int(p)) for d, p in CITE.findall(sent)]
+        if not cites:
+            problems.append(f"no citation: {sent[:60]}")
+            continue
+        missing = [f"{d} p.{p}" for d, p in cites if (d, p) not in pages]
+        if missing:
+            problems.append(f"page not in corpus: {', '.join(missing)}")
+            continue
+        src = " ".join(pages[c] + " " + titles.get(c[0], "") for c in cites)
+        found = {_num(t) for t in NUMBER.findall(src)}
+        where = ", ".join(f"{d} p.{p}" for d, p in cites)
+        for n in NUMBER.findall(CITE.sub("", sent)):
+            for part in n.split("/"):
+                if part and _num(part) not in found:
+                    problems.append(f"number {part} not on {where}")
+    return problems
