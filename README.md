@@ -42,7 +42,7 @@ Only open data and public documents. Data date: dashboard and matrix 2026-12-21.
 - Most residents can walk to fresh food: 5.4% walk more than 1 km to the nearest shop, but 37%
   in Boccadifalco, on the edge of the city.
 
-[![Dashboard: share of residents with low walking access to fresh food per quartiere](docs/img/dashboard.png)](https://marcor18.github.io/palermo-food-policy-lab/)
+[![Dashboard: share of residents with low walking access to fresh food per quartiere](docs/img/dashboard-v2.png)](https://marcor18.github.io/palermo-food-policy-lab/)
 
 ## Findings
 
