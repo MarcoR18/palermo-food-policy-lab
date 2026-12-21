@@ -85,6 +85,7 @@ shown for Palermo or Sicilia only.
 |---|---|---|
 | Measures extracted by Claude (quote + page per row), each row checked by the author | 129 of 137 reviewed rows correct (94%): Milano 89%, Torino 97%, Roma 94%, Bari 100%; 7 corrected, 1 removed. This is the precision of the rows kept, judged by one reviewer; measures the extraction missed were not counted. Row counts from extraction to the 138 published: see the method doc | [`docs/mufpp_extraction.md`](docs/mufpp_extraction.md) |
 | RAG retrieval, 36 answerable test questions | right page in the top 5 for 31 of 36 with the reranker on by default (26 of 36 before it); also 31 of 36 when only the exact page counts (the default allows ±1 page) | [`eval/README.md`](eval/README.md) |
+| Keyword search in the dashboard (no AI model, runs in the browser) | right page in the top 5 for 26 of 36; it finds passages, it does not write answers | [`eval/README.md`](eval/README.md) |
 | RAG answers by a local 7B model (qwen2.5), graded by the author | 13 correct, 14 partial, 9 wrong with the current prompt and answer checks (first prompt: 14, 13, 9: the stricter prompt and checks did not improve the grades); all 8 questions with no answer in the documents refused: 6 by the model, 2 by the rule that stops questions on cities outside the corpus | [`eval/README.md`](eval/README.md#results-with-the-current-default) |
 
 Because about 1 answer in 4 from the local model was wrong, the default answer mode stays
@@ -129,6 +130,11 @@ each:
   planning as well as the Comune.
 - The organic school-canteen counts of the national fund are not comparable between cities (each
   comune registers canteens differently), so the dashboard shows Palermo's only.
+- The dashboard's document search publishes passages only where the licence allows: full
+  text for official acts and openly licensed documents, the first 40 words for the 12
+  documents with no licence stated, no text for the Atlante del Cibo di Torino (all rights
+  reserved). Per document: [`config/search_rights.csv`](config/search_rights.csv). This is a
+  quick check by the author, not legal advice.
 - The corpus is uneven (Milano 10 documents, Torino 4) and documents are snapshots; the RAG
   test set has 44 questions, so intervals are wide (about ±15 points).
 

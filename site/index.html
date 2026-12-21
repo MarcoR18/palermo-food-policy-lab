@@ -101,6 +101,21 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 .oc q { display: block; margin: 4px 0; color: var(--text-2); font-style: italic; }
 .oc .src { font-size: 12px; color: var(--text-2); }
 .oc .src a { color: var(--accent); }
+.sr-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 8px; }
+.sr-form input { font: inherit; flex: 1 1 380px; padding: 6px 10px; background: var(--bg);
+                 color: var(--text); border: 1px solid var(--rule); border-radius: 6px; }
+.sr-form button, .sr-ex button { font: inherit; padding: 5px 12px; border-radius: 6px; cursor: pointer;
+                 border: 1px solid var(--rule); background: var(--surface); color: var(--text); }
+.sr-ex { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; font-size: 13px; }
+.sr-ex button { font-size: 12.5px; padding: 3px 10px; }
+.sr-res { list-style: none; padding: 0; margin: 0; }
+.sr-res li { background: var(--surface); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.sr-res .meta { font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; }
+.sr-res .meta a { color: var(--accent); }
+.sr-res .txt { font-size: 14px; }
+.sr-res mark { background: none; color: inherit; font-weight: 700; text-decoration: underline;
+               text-decoration-color: var(--accent); }
+.sr-res .found { font-size: 12.5px; color: var(--text-2); margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -149,6 +164,45 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
   <div id="citycards"></div>
   <h2>How to read it, and its limits</h2>
   <ul class="limits" id="citylimits"></ul>
+</section>
+<section class="panel" id="searchpanel" hidden>
+  <p class="sub" style="margin-top:16px">Keyword search in the public food-policy documents of
+    Milano, Torino, Roma and Bari and in the MUFPP texts. It finds passages and
+    the PDF page they come from; it does not write answers.</p>
+  <form class="sr-form" id="srform">
+    <input id="srq" type="search" placeholder="e.g. Cosa prevede Torino sulla ristorazione scolastica?"
+           aria-label="Search the policy documents" autocomplete="off">
+    <select id="srcity" aria-label="City">
+      <option value="">All cities (or as named in the question)</option>
+      <option>Milano</option><option>Torino</option><option>Roma</option><option>Bari</option>
+      <option value="MUFPP">MUFPP texts</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+  <div class="sr-ex" id="srex"></div>
+  <p class="note" id="srstatus"></p>
+  <ol class="sr-res" id="srres"></ol>
+  <h2>How to read it, and its limits</h2>
+  <ul class="limits">
+    <li>This is keyword search (BM25 with Italian stemming), run in your browser: no AI model and
+      no server. Words are matched by their root ("mensa" finds "mense"), not by meaning, so a
+      question worded differently from the document can miss it: try other words.</li>
+    <li>On the project's 36 test questions with a known source page, the right page is among the
+      first 5 results for <span id="sreval">26</span>; the full question-answering tool of the
+      repository, with a semantic model and a reranker, finds it for 31
+      (<a href="https://github.com/MarcoR18/palermo-food-policy-lab/tree/main/eval">eval</a>).
+      Answers written by a language model run only on the author's computer.</li>
+    <li>When the question names cities (Milano, Torino, Roma, Bari), the search is limited to
+      their documents; with several cities, results alternate between them.</li>
+    <li>What is shown depends on each document's licence: the full passage for official acts
+      and openly licensed documents; the first words of the passage and the words found for
+      documents with no licence stated; only the link for the Atlante del Cibo di Torino (all
+      rights reserved). The list is in
+      <a href="https://github.com/MarcoR18/palermo-food-policy-lab/blob/main/config/search_rights.csv">config/search_rights.csv</a>.
+      Always check the PDF page before quoting.</li>
+    <li>Two scanned acts of Milano (MI_001, MI_003) have no text layer, so their text cannot be
+      searched; the guidelines they approve (MI_002) can.</li>
+  </ul>
 </section>
 </main>
 
@@ -305,13 +359,16 @@ function drawTabs() {
       ? `<button data-k="${k}" class="${k === theme ? "on" : ""}">${t.tab}</button>`
       : `<button disabled>${t.tab} <small>(in preparation)</small></button>`).join("") +
     (meta.city_level ? `<button data-k="city" class="${theme === "city" ? "on" : ""}">City level, 6 MUFPP areas</button>` : "") +
-    PLANNED.map(t => `<button disabled>${t} <small>(in preparation)</small></button>`).join("");
+    PLANNED.map(t => `<button disabled>${t} <small>(in preparation)</small></button>`).join("") +
+    `<button data-k="search" class="${theme === "search" ? "on" : ""}">Search the policy documents</button>`;
   tabs.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => {
     theme = b.dataset.k; drawTabs();
-    const isCity = theme === "city";
-    document.getElementById("mappanel").hidden = isCity;
+    const isCity = theme === "city", isSearch = theme === "search";
+    document.getElementById("mappanel").hidden = isCity || isSearch;
     document.getElementById("citypanel").hidden = !isCity;
+    document.getElementById("searchpanel").hidden = !isSearch;
     if (isCity) { drawCity(); return; }
+    if (isSearch) { openSearch(); return; }
     cur = THEMES[theme].inds[0]; drawTheme(); map.invalidateSize(); });
 }
 
@@ -492,6 +549,58 @@ function drawCity() {
     }).join("") + "</div>" + others(k);
   }).join("");
   document.getElementById("citylimits").innerHTML = ((meta.limits || {}).city || []).map(x => `<li>${x}</li>`).join("");
+}
+
+// ---- search tab (index and code in search/, loaded on first use)
+const EXAMPLES = ["Cosa prevede Torino sulla ristorazione scolastica?",
+  "Recupero delle eccedenze alimentari a Milano", "Consiglio del cibo di Roma",
+  "Povertà alimentare a Bari e Roma", "MUFPP indicators on food waste"];
+let SR = null, SRI = null;
+function openSearch() {
+  if (SR) return;
+  const st = document.getElementById("srstatus");
+  document.getElementById("srex").innerHTML = "Examples: " + EXAMPLES.map(q => `<button type="button">${h(q)}</button>`).join("");
+  document.querySelectorAll("#srex button").forEach(b => b.onclick = () => { document.getElementById("srq").value = b.textContent; runSearch(); });
+  document.getElementById("srform").onsubmit = e => { e.preventDefault(); runSearch(); };
+  st.textContent = "Loading the index (about 1 MB)...";
+  SR = new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "search/search.js"; s.onload = ok; s.onerror = ko; document.head.appendChild(s); })
+    .then(() => fetch("search/index.json")).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(ix => { SRI = ix; window.__sr = PolicySearch.open(ix); st.textContent = `${ix.docs.length} documents, ${ix.passages.length} passages. Type a question or a few words.`; })
+    .catch(() => { st.textContent = "The search index could not be loaded. If you opened the file directly, serve the folder instead: python -m http.server -d site"; });
+}
+function hl(text, keep, S) {
+  return text.split(/([\p{L}\p{N}]+)/u).map((w, i) => {
+    if (i % 2 === 0) return h(w);
+    const a = PolicySearch.strip(w.toLowerCase());
+    return keep.has(S.stem(a)) && !S.stop.has(a) ? `<mark>${h(w)}</mark>` : h(w);
+  }).join("");
+}
+function runSearch() {
+  if (!SRI) return;
+  const S = window.__sr, q = document.getElementById("srq").value.trim(), c = document.getElementById("srcity").value;
+  const st = document.getElementById("srstatus"), out = document.getElementById("srres");
+  if (!q) { out.innerHTML = ""; return; }
+  const {ids, info} = S.search(q, 10, c ? [c] : null);
+  if (!ids.length) {
+    out.innerHTML = "";
+    st.textContent = info.out_of_scope.length && !c
+      ? `The documents cover Milano, Torino, Roma, Bari and the MUFPP; nothing about ${info.out_of_scope.map(x => x[0].toUpperCase() + x.slice(1)).join(", ")}. For Palermo see the other tabs.`
+      : "No passage contains these words. Try other words, for example the ones a council act would use.";
+    return;
+  }
+  const scope = c || (info.cities.length ? info.cities.join(", ") + (info.mufpp ? " + MUFPP" : "") : "all documents");
+  st.textContent = `${ids.length} passages, best first (searched: ${scope}).`;
+  out.innerHTML = ids.map(pid => {
+    const [di, page, text, cut] = SRI.passages[pid], d = SRI.docs[di];
+    const keep = new Set(S.found(q, pid));
+    const qw = [...new Set(S.words(q).filter(w => keep.has(S.stem(w))))];
+    const url = d.url.startsWith("https://") ? d.url + (d.pdf ? `#page=${page}` : "") : null;
+    const ref = `${h(d.title)}${d.date ? " (" + h(String(d.date).slice(0, 4)) + ")" : ""}, ${d.pdf ? "PDF page " + page : "web page"}`;
+    const body = d.display === "full" ? `<div class="txt">${hl(text, keep, S)}</div>`
+      : d.display === "head" ? `<div class="txt">${hl(text, keep, S)}${cut ? " &hellip;" : ""}</div>` : "";
+    const fw = d.display === "full" ? "" : `<div class="found">Words found: ${qw.map(h).join(", ") || "-"} &middot; ${d.display === "head" ? "first words of the passage only (no licence stated)" : "text not shown (all rights reserved)"}: open the page to read it.</div>`;
+    return `<li><div class="meta"><b>${h(d.city)}</b> &middot; ${url ? `<a href="${h(url)}" target="_blank" rel="noopener">${ref}</a>` : ref} &middot; ${h(d.id)}</div>${body}${fw}</li>`;
+  }).join("");
 }
 
 drawTabs(); drawTheme();

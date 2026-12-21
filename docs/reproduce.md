@@ -50,6 +50,7 @@ by the scripts; nothing proprietary is needed.
 │   ├── geocode_schools.py          # school addresses -> points (Nominatim)
 │   ├── build_dashboard_data.py     # quartiere tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
+│   ├── build_search_index.py       # keyword-search index for the dashboard's document tab
 │   ├── sql_crosscheck.py           # quartiere counts recomputed in DuckDB spatial SQL
 │   ├── city_tempo_pieno.py         # tempo pieno share for the five cities (MIM national files)
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
@@ -154,6 +155,12 @@ Under each area, "What the other cities' policy documents say" lists the measure
 (measure, quote, document page) for the cities whose extraction the author has reviewed;
 a city is added by listing its reviewed file in
 [`config/matrix_reviewed.csv`](../config/matrix_reviewed.csv).
+
+Document search tab: `python scripts/build_search_index.py --eval` writes
+`site/search/index.json` and `site/search/search.js` from `data/processed/rag/chunks.jsonl`
+(build the RAG index first) and scores the search on the gold set. What each document shows
+is set in [`config/search_rights.csv`](../config/search_rights.csv); a document missing from
+that file stops the build.
 
 ### SQL cross-check (DuckDB spatial)
 
