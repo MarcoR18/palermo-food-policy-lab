@@ -55,3 +55,13 @@ def test_correction_rates():
     total = out[out.city == "all"].iloc[0]
     assert total.rows_reviewed == 3
     assert total.pct_corretta == 66.7
+
+
+def test_html_document_is_one_page(tmp_path):
+    from pfpl.rag.mufpp_extract import load_page_texts
+
+    f = tmp_path / "press.html"
+    f.write_text("<html><body><p>La giunta ha approvato</p><p>il documento</p></body></html>",
+                 encoding="utf-8")
+    pages = load_page_texts(f)
+    assert len(pages) == 1 and quote_score("la giunta ha approvato", pages[0]) == 1.0

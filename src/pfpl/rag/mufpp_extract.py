@@ -75,11 +75,14 @@ def missing_numbers(measure: str, quote: str) -> list[str]:
 
 def load_page_texts(pdf: Path, ocr_dir: Path | None = None) -> list[str]:
     """Page texts from the PDF; a page is replaced by `ocr_dir/p-NN.txt` when the OCR text is
-    longer (scanned pages only carry a short digital-copy stamp in their text layer)."""
+    longer (scanned pages only carry a short digital-copy stamp in their text layer). An HTML
+    document (e.g. a press release) is one page."""
     import logging
 
-    from .text import extract_pdf_pages
+    from .text import extract_html_text, extract_pdf_pages
 
+    if pdf.suffix.lower() in {".html", ".htm"}:
+        return [extract_html_text(pdf)]
     logging.getLogger("pypdf").setLevel(logging.ERROR)
     pages = extract_pdf_pages(pdf)
     if ocr_dir and ocr_dir.exists():
