@@ -5,8 +5,6 @@
 **Where is Palermo's food system uncovered, and what have Milano, Torino, Roma and Bari done
 on the same themes?**
 
-<!-- AUTHOR LINE: name, role sought, link (to be filled in by the author) -->
-
 The project answers this in two layers, joined on the six areas of the
 [Milan Urban Food Policy Pact](https://www.milanurbanfoodpolicypact.org/) (MUFPP):
 
