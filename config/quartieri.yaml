@@ -40,6 +40,11 @@ fresh_food:
   draws: 40
   seed: 7
 
+schools:
+  # a school geocoded just outside every quartiere (street on a boundary) goes to the
+  # nearest one within this distance; farther ones count only in the city figure
+  max_snap_m: 100
+
 food_aid:
   # sites located only at street level on a longer street are left out of distances
   # and quartiere counts (their position could be off by more than we measure)

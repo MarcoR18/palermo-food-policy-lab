@@ -123,7 +123,8 @@ def main() -> int:
     if not a.demo and a.schools.exists():
         geo = pd.read_csv(a.schools, dtype={"codice_scuola": str})
         pts = schools.locate(schools.school_table(a.mim), geo)
-        table = table.merge(schools.by_quartiere(pts, polys, dashboard.CITY_ID),
+        snap = float(qcfg.get("schools", {}).get("max_snap_m", 0))
+        table = table.merge(schools.by_quartiere(pts, polys, dashboard.CITY_ID, snap),
                             on="quartiere_id", how="left")
         prim = pts[pts["level"] == "primaria"]
         canteen_meta = {
@@ -137,11 +138,12 @@ def main() -> int:
         }
         themes.append("canteens")
         print(f"canteens: {len(pts)} schools, located {canteen_meta['precision']}")
-        loc = pts[pts.geometry.notna() & ~pts.geometry.is_empty]
-        inside = gpd.sjoin(loc.to_crs(polys.crs), polys[["quartiere_id", "geometry"]],
-                           predicate="intersects", how="inner")["codice_scuola"]
-        out_q = loc[~loc["codice_scuola"].isin(inside)]
-        print(f"located but outside every quartiere: {len(out_q)} schools, "
+        qid = schools.assign_quartiere(pts, polys, snap)
+        out_q = pts[pts["precision"].ne("none") & pts["codice_scuola"].map(qid).isna()]
+        canteen_meta["pupils_primary_in_quartieri"] = int(
+            prim.loc[prim["codice_scuola"].map(qid).notna(), "pupils_primary"].sum())
+        canteen_meta["n_located_outside"] = int(len(out_q))
+        print(f"located more than {snap:.0f} m outside every quartiere: {len(out_q)} schools, "
               f"{int(out_q['pupils_primary'].fillna(0).sum())} primary pupils: "
               + ", ".join(f"{r.codice_scuola} ({r.precision})" for r in out_q.itertuples()))
 
