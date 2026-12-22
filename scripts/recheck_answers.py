@@ -7,7 +7,8 @@ Reads data/processed/rag/eval/<run>/items.csv (column `raw_output`), rebuilds th
 retrieved passages (same config, reranker as recorded in the run), applies the current
 checks (`generation.constrained`) and writes data/processed/rag/eval/<run>_rechecked/ with
 the usual items.csv, summary.csv and report.md. Use it after a fix to the checks: the model
-output is unchanged, only the post-processing differs, and the report says so.
+output is unchanged, only the post-processing differs, and the report says so. It stops if
+the index has changed since the run, because the saved citations are passage numbers.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ def main() -> int:
     ev = read_csv_any(a.eval, dtype=str).fillna("").set_index("qid")
     index = open_index(cfg, rerank=rerank)
     g = cfg["generation"]
-    n_ctx = g["max_context_passages"]
+    n_ctx = int(meta.get("max_context_passages", 6))  # runs before 2026-12-22 used 6
     run_backend = meta.get("backend", a.run)
     backend = (
         "openai_compat" if run_backend.startswith("openai_compat") else run_backend.split("_")[0]
@@ -75,6 +76,12 @@ def main() -> int:
         hits = index.search_routed(
             r["question"], info, top_k=cfg["retrieval"]["top_k"], **search_kwargs(cfg, rerank)
         )
+        # citations in the saved output are passage numbers: they need the same passages
+        if [h.cite for h in hits[:n_ctx]] != str(r["retrieved"]).split("; ")[:n_ctx]:
+            raise SystemExit(
+                f"{r['qid']}: the current index or settings return other passages than the "
+                "saved run, so its citations cannot be mapped. Rebuild the index of that run."
+            )
         ans = finish_llm_answer(
             r["question"],
             r["raw_output"],

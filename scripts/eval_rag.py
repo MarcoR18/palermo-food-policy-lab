@@ -548,6 +548,7 @@ def main() -> int:
         "eval_file": a.eval.name,
         "eval_sha256": eval_sha,
         "qids": a.qids or "all",
+        "max_context_passages": cfg["generation"]["max_context_passages"],
     }
 
     if a.retrieval_only:

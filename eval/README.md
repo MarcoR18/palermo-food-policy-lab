@@ -9,7 +9,8 @@ memory. Current version: gold set v1.1 (changes below). Method: [`docs/rag_metho
 ## Results with the current default
 
 Default (`config/rag.yaml`): hybrid retrieval (BM25 + `multilingual-e5-small`, RRF, city
-routing) and the `mmarco-mMiniLMv2-L12-H384-v1` reranker; extractive answers, a local LLM
+routing), the `mmarco-mMiniLMv2-L12-H384-v1` reranker and, since 2026-12-22, one passage per
+MUFPP indicator and 8 passages (not 6) to the answer generator; extractive answers, a local LLM
 optional. All runs on the author's laptop (Intel i5-1135G7, 16 GB RAM, no GPU).
 
 **Retrieval** (`python scripts/eval_rag.py --retrieval-only`, 36 answerable items, gold v1.1,
@@ -21,7 +22,7 @@ page-level match ±1 page, 2026-12-15):
 | dense (e5-small) | 27 (0.75) | 31 (0.86) | 18 | 0.63 | 0.02 |
 | hybrid, no city routing | 28 (0.78) | 30 (0.83) | 20 | 0.66 | 0.02 |
 | hybrid | 28 (0.78) | 31 (0.86) | 21 | 0.68 | 0.02 |
-| **hybrid + mmarco reranker (default)** | **31 (0.86)** | **33 (0.92)** | **25** | **0.78** | 2.7 |
+| **hybrid + mmarco reranker (chosen)** | **31 (0.86)** | **33 (0.92)** | **25** | **0.78** | 2.7 |
 | hybrid + `bge-reranker-v2-m3` | 31 (0.86) | 33 (0.92) | 21 | 0.71 | 49.6 |
 
 The small reranker gains Q002, Q003 and Q031 in the top 5 and loses none (sign test p = 0.25:
@@ -32,12 +33,36 @@ for 31 of 36 (recomputed from the saved run on 2026-12-21).
 Both models were fixed before the run, but the choice was made on these items, so its numbers
 are slightly optimistic.
 
+**Indicator cards and 8 passages** (2026-12-22, same 36 items and match rule, reranker on).
+The baseline was recomputed because document BA_007 joined the index on 2026-12-16, after the
+table above; with it Q019 dropped out of the top 10 (it was at rank 7).
+
+| index | first rank | top 5 | in the 6 passages given before | in the 8 given now | MRR@10 | indicator page in the top 5 (4 indicator questions) |
+|---|---|---|---|---|---|---|
+| without cards | 25 | 31 | 31 | 32 | 0.78 | 2 of 4 |
+| **with cards (default)** | **26** | **32** | **32** | **33** | **0.81** | **4 of 4** |
+
+The cards bring in the page of indicators 44 (Q032) and 36 (Q033), absent from the top 10
+before; no question loses its first right page. The city figures that Q031 and Q032 also ask
+for are still not retrieved, and in Q034 a secondary Milano source leaves the top 10. The gain
+in the top 5 is one question, on items used to find the problem: a fix of a known defect, not
+proof of a general improvement. Not adopted: routing "which cities..." questions to every city
+(`all_cities_patterns_proposed`), which changed three questions, recovered no missing page and
+moved one right page down (rank 1 to 5; measured without the cards). Ranks:
+[`results/retrieval_indicator_cards.csv`](results/retrieval_indicator_cards.csv).
+
+The 7B answered only the 4 indicator questions again (2026-12-22, compared with the gold
+answers, not graded by the author): Q033 now answers instead of refusing (it leaves out the
+number 36), Q034 also names the FIES scale, Q032 is unchanged, and Q031 adds a false line (that
+the corpus does not list the cities). In Q031 6 of the 8 passages come from one framework page:
+a limit of passages per page is still to be tested.
+
 **Keyword search in the dashboard** (`python scripts/build_search_index.py --eval`,
 same 36 items and match rule, 2026-12-21): the tab "Search the policy documents" runs BM25 in
 the visitor's browser, with a light stem (final vowel dropped), common question words removed
 from the query and the same city routing, but no embedding model and no reranker. Right page in
 the top 5 for 25 of 36 (top 1: 17, top 3: 22, top 10: 29), against 28 for the hybrid and 31 with
-the reranker. Snowball Italian stemming scored one more item in the top 5 (26), within noise,
+the reranker (before the indicator cards). Snowball Italian stemming scored one more item in the top 5 (26), within noise,
 but it merged words such as "ristorazione" and "ristoranti", and the author found its first
 results off topic, so it was replaced. A test checks that the page's JavaScript returns the
 same passages as the Python code that was scored. BM25 settings are the textbook ones (k1 1.2, b 0.75), not tuned
@@ -83,7 +108,9 @@ The 23 non-correct v3 answers, traced to the 6 passages the model saw and to the
 - Retrieval misses: a cut-off just below 6 (Q019 at rank 7, the TARI part of Q004 at 8-9);
   comparison questions where one city gets no passage (Q027, Q028, Q029, Q031); pages never
   retrieved (Q006, Q032, Q035).
-- Not tested: 8 passages instead of 6, passages reserved per city for comparison questions.
+- Tested since (2026-12-22, retrieval only): 8 passages instead of 6, and indicator cards (above).
+  The 7B answers have not been graded again. Not tested: passages reserved per city for
+  comparison questions.
 
 ## Gold-set changes
 

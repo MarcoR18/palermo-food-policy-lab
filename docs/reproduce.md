@@ -61,7 +61,7 @@ by the scripts; nothing proprietary is needed.
 │   ├── overture_check_results.py   # reliability of Overture-only places, corrected completeness
 │   ├── overture_filter_eval.py     # precision of confidence/source filters, effect on low access
 │   ├── download_policy_docs.py     # policy corpus from the manifest (hashes, pages, status)
-│   ├── build_rag_index.py          # extraction, page-level chunks, BM25 + embeddings
+│   ├── build_rag_index.py          # extraction, page-level chunks, indicator cards, BM25 + embeddings
 │   ├── ask.py                      # question -> answer with [doc_id p.N] citations
 │   ├── find_evidence.py            # candidate passages to fill the eval gold answers
 │   ├── eval_rag.py                 # retrieval / citation / abstention metrics, ablation
@@ -231,7 +231,8 @@ python scripts/build_mufpp_matrix.py
 
 Optional local LLM: install Ollama, `ollama pull qwen2.5:7b-instruct`, then add
 `--backend ollama` to `ask.py` / `eval_rag.py`. LLM answers are written one fact per line and
-checked in code (citation present, numbers found in the cited passage).
+checked in code (citation present, numbers found in the cited passage). An index built before
+2026-12-22 has no indicator cards: run `build_rag_index.py` again.
 
 Optional extras, all off by default:
 

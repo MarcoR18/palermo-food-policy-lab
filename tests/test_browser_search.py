@@ -55,6 +55,11 @@ def test_rights_decide_what_text_is_published():
     assert "Porta Palazzo" not in blob and "ristorazione scolastica sostenibile" not in blob
 
 
+def test_indicator_cards_are_left_out():
+    card = Chunk("MU_1:p3:i1", "MU_1", "MUFPP", "Framework", 3, "1. Card text", aid="mense")
+    assert B.build_index(CHUNKS + [card], MANIFEST, RIGHTS, ROUTING, head_words=5) == make()
+
+
 def test_excluded_and_missing_documents():
     idx = make({**RIGHTS, "TO_2": {"display": "exclude", "basis": "x"}})
     assert "TO_2" not in [d["id"] for d in idx["docs"]]

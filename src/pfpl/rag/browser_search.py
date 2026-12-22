@@ -89,12 +89,13 @@ def build_index(
 
     Every document of the index must have a row in `rights`, so that nothing is published
     by default. The text that BM25 sees is the chunk header (city and title) plus the
-    passage, as in the full RAG.
+    passage, as in the full RAG. The indicator cards of the full RAG (cards.py) are left
+    out: they repeat text of pages that are already here.
     """
     missing = sorted({c.doc_id for c in chunks} - set(rights))
     if missing:
         raise ValueError(f"no row in search_rights.csv for: {', '.join(missing)}")
-    keep = [c for c in chunks if rights[c.doc_id]["display"] != "exclude"]
+    keep = [c for c in chunks if rights[c.doc_id]["display"] != "exclude" and not c.aid]
     bodies = [f"{c.city} {c.title} {c.text}" for c in keep]
     doc_ids = sorted({c.doc_id for c in keep})
     docs = []
