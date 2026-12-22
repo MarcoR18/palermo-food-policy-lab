@@ -29,6 +29,12 @@ anyone can re-download and compare hashes). Web pages change: `retrieved_at` mat
    for the MUFPP extraction).
 2. **Chunking** – 180 words, 40 overlap, never across pages, so `[doc_id p.N]` always points
    to one physical page. Each passage is prefixed with `[city | title]` before indexing.
+   *Indicator cards* (`indicator_cards`, `src/pfpl/rag/cards.py`): one extra passage for each
+   of the 44 indicators of the MUFPP Monitoring Framework, because the PDF table mixes several
+   indicators and columns in one passage. A card shows the indicator's text as extracted from
+   the page and cites that page; the search also sees its category and the Italian terms of
+   `config/mufpp_indicators.yaml` (`search_it`, written for this project), which are never
+   shown or passed to the answer generator.
 3. **Retrieval** – hybrid: BM25 (accent-free tokens, Italian/English stopwords, light
    stemming) + dense `intfloat/multilingual-e5-small` (local, CPU, IT+EN), fused with
    Reciprocal Rank Fusion (k = 60).
@@ -111,6 +117,8 @@ Similarity measures topic, not whether a measure exists or was adopted, and a ri
 * **Scanned PDFs** are not OCR-ed: check `corpus_qa.csv` (`empty_share`). MI_001 and MI_003
   (Milan's two resolutions) are scans, so the index misses them; `scripts/mufpp_extraction.py ocr`
   produces their text for the MUFPP extraction.
+* **Indicator cards** cover the 2019 framework only, and only 4 test questions ask about an
+  indicator (18, 36, 44 and 1): the other 40 cards were checked for their text, not for retrieval.
 * **Drafts vs adopted acts**: Bari's municipal document is a 2025 draft; the Città Metropolitana
   food policy is a different administrative level. Answers must say so (the doc title is in
   every citation).

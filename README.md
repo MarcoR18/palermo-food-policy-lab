@@ -88,9 +88,9 @@ shown for Palermo or Sicilia only.
 | task | result | source |
 |---|---|---|
 | Measures extracted by Claude (quote + page per row), each row checked by the author | 129 of 137 reviewed rows correct (94%): Milano 89%, Torino 97%, Roma 94%, Bari 100%; 7 corrected, 1 removed. This is the precision of the rows kept, judged by one reviewer; measures the extraction missed were not counted. Row counts from extraction to the 138 published: see the method doc | [`docs/mufpp_extraction.md`](docs/mufpp_extraction.md) |
-| RAG retrieval, 36 answerable test questions | right page in the top 5 for 31 of 36 with the reranker on by default (26 of 36 before it); also 31 of 36 when only the exact page counts (the default allows ±1 page) | [`eval/README.md`](eval/README.md) |
+| RAG retrieval, 36 answerable test questions | right page in the top 5 for 32 of 36 with the reranker and one passage per MUFPP indicator (26 of 36 in the first version); also 32 of 36 when only the exact page counts (the default allows ±1 page) | [`eval/README.md`](eval/README.md) |
 | Keyword search in the dashboard (no AI model, runs in the browser) | right page in the top 5 for 25 of 36; it finds passages, it does not write answers | [`eval/README.md`](eval/README.md) |
-| RAG answers by a local 7B model (qwen2.5), graded by the author | 13 correct, 14 partial, 9 wrong with the current prompt and answer checks (first prompt: 14, 13, 9: the stricter prompt and checks did not improve the grades); all 8 questions with no answer in the documents refused: 6 by the model, 2 by the rule that stops questions on cities outside the corpus | [`eval/README.md`](eval/README.md#results-with-the-current-default) |
+| RAG answers by a local 7B model (qwen2.5), graded by the author before the retrieval change of 2026-12-22 | 13 correct, 14 partial, 9 wrong with the current prompt and answer checks (first prompt: 14, 13, 9: the stricter prompt and checks did not improve the grades); all 8 questions with no answer in the documents refused: 6 by the model, 2 by the rule that stops questions on cities outside the corpus | [`eval/README.md`](eval/README.md#results-with-the-current-default) |
 
 Because about 1 answer in 4 from the local model was wrong, the default answer mode stays
 extractive (it quotes the passages, it does not write). Matrix rows enter the dashboard only

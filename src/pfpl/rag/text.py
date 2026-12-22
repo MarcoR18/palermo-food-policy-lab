@@ -31,6 +31,7 @@ class Chunk:
     title: str
     page: int
     text: str
+    aid: str = ""  # search terms added by this project: indexed, never shown or cited
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -189,5 +190,5 @@ def chunk_pages(
 
 
 def chunk_header(c: Chunk) -> str:
-    """Context header prepended to each passage before embedding (city + document title)."""
-    return f"[{c.city} | {c.title}] "
+    """Context header prepended to each passage before indexing (city, document title, aid)."""
+    return f"[{c.city} | {c.title}] " + (f"{c.aid} " if c.aid else "")

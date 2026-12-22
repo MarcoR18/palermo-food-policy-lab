@@ -8,8 +8,9 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
+from pfpl.rag.cards import indicator_cards
 from pfpl.rag.retrieval import CrossEncoderReranker, HybridIndex, SentenceTransformerEmbedder
-from pfpl.rag.text import Page, chunk_pages, load_document_pages
+from pfpl.rag.text import Chunk, Page, chunk_pages, load_document_pages
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -59,12 +60,23 @@ def load_corpus(cfg: dict, manifest: pd.DataFrame | None = None) -> tuple[list[P
     return pages, pd.DataFrame(qa)
 
 
+def make_chunks(cfg: dict, pages: list[Page]) -> list[Chunk]:
+    """Passages of every page, then one card per MUFPP indicator if configured."""
+    c = cfg["chunking"]
+    chunks = chunk_pages(pages, c["max_words"], c["overlap_words"], c["min_words"])
+    ic = cfg.get("indicator_cards") or {}
+    if ic.get("enabled"):
+        with open(ROOT / ic["indicators"], encoding="utf-8") as f:
+            indicators = yaml.safe_load(f)["indicators"]
+        chunks += indicator_cards(pages, indicators, ic["doc_id"])
+    return chunks
+
+
 def build_index(cfg: dict, with_embeddings: bool = True) -> tuple[HybridIndex, pd.DataFrame]:
     pages, qa = load_corpus(cfg)
     if not pages:
         raise SystemExit("No documents found on disk: run scripts/download_policy_docs.py first")
-    c = cfg["chunking"]
-    chunks = chunk_pages(pages, c["max_words"], c["overlap_words"], c["min_words"])
+    chunks = make_chunks(cfg, pages)
     emb, embedder = None, None
     if with_embeddings:
         embedder = make_embedder(cfg)
@@ -82,8 +94,9 @@ def build_index(cfg: dict, with_embeddings: bool = True) -> tuple[HybridIndex, p
         json.dumps(
             {
                 "embedding_model": cfg["retrieval"]["embedding_model"] if with_embeddings else None,
-                "chunking": c,
+                "chunking": cfg["chunking"],
                 "n_chunks": len(chunks),
+                "n_indicator_cards": sum(bool(ch.aid) for ch in chunks),
                 "n_pages": len(pages),
                 "n_docs": int((qa.status == "ok").sum()),
             },

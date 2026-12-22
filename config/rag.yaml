@@ -15,7 +15,9 @@ city_aliases:                             # lower-case aliases used to detect ci
 # Optional: questions that name no city but ask which cities do something are routed to all
 # corpus cities, each with its own quota (regular expressions on the lower-case question
 # without accents). Proposed 2026-12-15 after the error analysis of the 7B run (Q028, Q032);
-# not active until measured. To switch it on, rename the key to all_cities_patterns.
+# measured 2026-12-22 (index without indicator cards): no missing page recovered, one right
+# page moved down, so it stays off
+# (eval/README.md). To switch it on, rename the key to all_cities_patterns.
 all_cities_patterns_proposed: ['\bcitta del corpus\b', '\bquali citta\b', '\bquale citta\b',
                       '\btutte le citta\b', '\bciascuna citta\b', '\bwhich cities\b']
 # Cities that the corpus does not cover: a question about them is refused before retrieval
@@ -27,6 +29,13 @@ chunking:
   max_words: 180          # chunk size; chunks never cross a page, so citations are exact
   overlap_words: 40
   min_words: 25           # shorter tails are merged into the previous chunk of the same page
+
+# One extra passage per indicator of the MUFPP Monitoring Framework: the text of the PDF table,
+# plus Italian search terms that only the search sees (src/pfpl/rag/cards.py).
+indicator_cards:
+  enabled: true
+  doc_id: MUFPP_003
+  indicators: config/mufpp_indicators.yaml
 
 retrieval:
   embedding_model: intfloat/multilingual-e5-small   # 118M params, IT+EN, runs on CPU
@@ -60,7 +69,7 @@ generation:
   ollama_url: http://localhost:11434
   ollama_model: qwen2.5:7b-instruct
   temperature: 0.0        # Ollama only; the Anthropic API does not take sampling parameters
-  max_context_passages: 6
+  max_context_passages: 8   # every retrieved passage (6 until 2026-12-22)
   # Optional API backend. Credentials from the environment (ANTHROPIC_API_KEY or an
   # `ant auth login` profile), never in this file. The model that answered is logged per item.
   anthropic_model: claude-opus-5-5
