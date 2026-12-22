@@ -34,6 +34,7 @@ nav small { font-size: 11px; }
 .kpi { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
 .kpi .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .kpi .l { color: var(--text-2); font-size: 13px; }
+.kpi .note { margin: 6px 0 0; }
 .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 select { font: inherit; padding: 4px 8px; background: var(--bg); color: var(--text);
          border: 1px solid var(--rule); border-radius: 6px; }
@@ -287,8 +288,8 @@ const THEMES = {
   fresh: {
     tab: "Fresh food access", inds: ["low_access", "dist_fresh_m", "fresh_per_1000"],
     kpis: c => [
-      [pct(c.low_access), `of residents have low walking access to fresh food (range ${pct(c.low_access_p05)}-${pct(c.low_access_p95)})`],
-      [pct(c.low_access_osm_only), "with OpenStreetMap shops only: an upper bound, OSM misses about half the shops"],
+      [pct(c.low_access), `of residents have low walking access to fresh food (range ${pct(c.low_access_p05)}-${pct(c.low_access_p95)})`,
+        `With OpenStreetMap shops only it would be ${pct(c.low_access_osm_only)}: an upper bound, because OSM misses about half the shops.`],
       [num(c.dist_fresh_m) + " m", "average walk to the nearest fresh-food shop"],
       [num(c.fresh_per_1000, 2), "fresh-food shops per 1,000 residents"]],
     detail: p => [
@@ -492,7 +493,7 @@ function drawTheme() {
   const T = THEMES[theme];
   if (T.markers) points.addTo(map); else points.remove();
   document.getElementById("kpis").innerHTML = T.kpis(city)
-    .map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+    .map(([v, l, n]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${n ? `<p class="note">${n}</p>` : ""}</div>`).join("");
   sel.innerHTML = T.inds.map(k => `<option value="${k}">${IND[k].label}</option>`).join("");
   sel.value = cur; sortKey = null;
   const lim = Array.isArray(meta.limits) ? meta.limits : (meta.limits || {})[theme] || [];
