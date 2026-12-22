@@ -4,7 +4,7 @@
     python scripts/build_dashboard.py          # -> site/index.html (published on GitHub Pages)
     python scripts/build_dashboard.py --demo   # -> data/processed/dashboard_demo/index.html
 
-Only aggregate quartiere figures are embedded in the page. Open it through a local server
+Only aggregate district figures are embedded in the page. Open it through a local server
 (python -m http.server -d site) so the map tiles load; double-clicking shows no basemap.
 """
 
@@ -27,14 +27,14 @@ TEMPLATE = ROOT / "src" / "pfpl" / "templates" / "dashboard.html"
 
 SOURCES = [
     "Shops: &copy; OpenStreetMap contributors (ODbL) and Overture Maps Foundation places "
-    "(CDLA Permissive 2.0), aggregated per quartiere",
-    "Population and quartieri (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
+    "(CDLA Permissive 2.0), aggregated per district",
+    "Population and districts (sub-municipal areas): ISTAT census 2021 (CC BY 4.0)",
     "Schools: Ministero dell'Istruzione e del Merito open data (IODL 2.0), located with "
     "Nominatim / &copy; OpenStreetMap contributors",
     "Food-aid points: Ministero del Lavoro e delle Politiche Sociali, list of FEAD partner "
     "organisations (February 2024), and public documents listed per point; located with "
     "Nominatim / &copy; OpenStreetMap contributors",
-    "Quartiere names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
+    "District names: Comune di Palermo via PalermoHub/opendatasicilia (CC BY-SA 4.0)",
 ]
 
 
@@ -59,8 +59,8 @@ def canteen_limits(c: dict) -> list[str]:
         f"(a point that can be a few hundred metres from the school), {none} not found; "
         f"{100 * located:.0f}% of primary pupils are in located schools. Schools not "
         "located count only in the city figure.",
-        "Most quartieri have 1 to 13 state primary schools, so one school can move a "
-        "quartiere's share by tens of points: read the map as a pattern, not as a ranking.",
+        "Most districts have 1 to 13 state primary schools, so one school can move a "
+        "district's share by tens of points: read the map as a pattern, not as a ranking.",
         "Pupils are counted where the school is, not where they live.",
     ]
 
@@ -84,8 +84,29 @@ def aid_limits(f: dict, meta: dict) -> list[str]:
         "OpenStreetMap has no food bank or soup kitchen tagged in Palermo (query of "
         "17 December 2026); the diocesan Caritas counts 113 aid centres without publishing "
         "addresses. The map is therefore what public lists show, not every place that helps.",
-        f"More than {meta['low_access_m'] / 1000:g} km means an average walk above that "
-        "distance on the street network, the same rule as for fresh food.",
+        f"The share beyond {meta['low_access_m'] / 1000:g} km is counted per resident on the "
+        "street network, the same rule as for fresh food.",
+    ]
+
+
+def compare_limits(city: dict) -> list[str]:
+    return [
+        "Behind means worse than Palermo's own figure, not worse than a target: more residents "
+        "beyond 1 km from fresh food or from a food-aid point, or fewer state primary pupils in "
+        "tempo pieno. A district that is not behind can still be badly served: the city "
+        f"figure for tempo pieno is only {100 * city['share_tempo_pieno']:.1f}%.",
+        "The three themes are counted, not combined into a score: a score would need weights "
+        "that the data do not give. A district just past the city figure counts as much as "
+        "one far from it, so read the values, not only the count.",
+        "\"?\" marks an uncertain comparison: for fresh food, the city figure lies inside the "
+        "district's range; for food aid, the result turns around when the less precise "
+        "sites are left out. The city figure has a range of its own "
+        f"({100 * city['low_access_p05']:.1f}-{100 * city['low_access_p95']:.1f}% for fresh "
+        "food), which the mark does not consider.",
+        "Tempo pieno is counted where the school is, not where pupils live, and it is a proxy "
+        "for school meals. Where a district has one or two schools, a single class can change "
+        "the comparison: the number of schools is under each value.",
+        "The limits of each figure are on its own tab.",
     ]
 
 
@@ -94,7 +115,7 @@ CITY_LIMITS = [
     "cities are compared only where the same source gives the same figure at the same "
     "level (A); for B the source only has regional figures, so the region is shown.",
     "These are context indicators: most do not measure food directly (income, land, "
-    "waste). The quartiere tabs measure food access itself, for Palermo only.",
+    "waste). The district tabs measure food access itself, for Palermo only.",
     "Per-resident rates use the ISTAT residents (POP_TOT) of the same IDISE 2023 file for "
     "every city, also for the 2024 counts.",
 ]
@@ -111,7 +132,7 @@ def city_level(rows: list[dict], city: dict) -> list[dict]:
     """External city indicators plus this project's two Palermo-only figures."""
     ours = [
         {"indicator_id": "low_access", "area": "diets",
-         "indicator": "Residents with an average walk of more than 1 km to fresh food",
+         "indicator": "Residents who walk more than 1 km to the nearest fresh-food shop",
          "unit": "%", "year": "2026 shops, 2021 residents", "level": "comune",
          "comparability": "C", "better": "lower",
          "source_title": "This project, fresh-food tab (OSM + Overture Maps + ISTAT)",
@@ -151,12 +172,13 @@ def limits(meta: dict, check: dict | None) -> list[str]:
             "private, manual reference, and only aggregate counts are published.",
         ]
     out += [
-        f"Low access means an average walk of more than {meta['low_access_m'] / 1000:g} km on the "
+        f"Low access means a walk of more than {meta['low_access_m'] / 1000:g} km on the "
         "street network to the nearest supermarket, greengrocer, butcher, fishmonger or "
-        f"market. Census sections with fewer than {meta['min_population']} residents are "
-        "not classified. Prices, opening hours, cars and delivery are not considered.",
-        "A quartiere figure is an average: small pockets of low access inside a well-served "
-        "quartiere do not show here. Population: census 2021.",
+        "market. It is counted per resident; residents are spread evenly over the streets of "
+        "their census section, not placed by building. Prices, opening hours, cars and "
+        "delivery are not considered.",
+        "A district figure is an average: small pockets of low access inside a well-served "
+        "district do not show here. Population: census 2021.",
     ]
     return out
 
@@ -193,6 +215,13 @@ def main() -> int:
         meta["limits"]["canteens"] = canteen_limits(meta["canteens"])
     if meta.get("food_aid"):
         meta["limits"]["aid"] = aid_limits(meta["food_aid"], meta)
+    if {"fresh", "canteens", "aid"} <= set(meta["themes"]):
+        rows = table[table["quartiere_id"] != dashboard.CITY_ID].to_dict("records")
+        behind, meta["compare"] = dashboard.compare_themes(rows, city)
+        for f in gj["features"]:
+            f["properties"].update(behind[f["properties"]["quartiere_id"]])
+        meta["themes"].append("all")
+        meta["limits"]["all"] = compare_limits(city)
     meta["sources"] = SOURCES
     if not a.demo and a.city_indicators.exists():
         meta["city_level"] = city_level(dashboard.load_city_indicators(a.city_indicators), city)

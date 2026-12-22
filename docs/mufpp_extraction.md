@@ -87,17 +87,17 @@ not `da eliminare`; wording slips in `measure` are noted but do not count as cor
   guide, was approved by the Giunta comunale (city press release in the corpus manifest and
   [Torino Vivibile](https://www.torinovivibile.it/la-citta-di-torino-approva-la-guida-per-la-politica-del-cibo/)),
   so its rows count as `committed`. The two university
-  reports (TO_003 Food Metrics, TO_004 Atlante del Cibo) were not read, by the author's choice
+  reports (TO_003 Food Metrics, TO_004 Atlante del Cibo) were not read
   (2026-12-18): they describe the food system, not measures adopted by the city.
 * Roma rows come only from the two Assemblea Capitolina acts (RM_001 Del. 38/2021, RM_002
-  Del. 68/2023), by the author's choice; RM_003-RM_006 (civil-society proposal, Food Council
+  Del. 68/2023); RM_003-RM_006 (civil-society proposal, Food Council
   proposals and note, web page) not read. Roma: 5 of 38 `low` rows discarded. Many Roma rows
   are aims of an adopted act ("promuovere..."), not services already running.
 * From Roma on, a quote also counts as found when it matches the page with spaces and hyphens
   ignored: the RM PDFs split words at random ("a gricola").
 * Bari has no adopted municipal food policy: rows come from the Giunta's 2025 press release
-  (BA_005, one HTML page) and the draft report of the participatory process (BA_001), by the
-  author's choice; BA_002-BA_004, BA_006, BA_007 not read. Proposals in BA_001 are `draft`;
+  (BA_005, one HTML page) and the draft report of the participatory process (BA_001);
+  BA_002-BA_004, BA_006, BA_007 not read. Proposals in BA_001 are `draft`;
   facts it reports as already done by the Comune (organic school canteen 2019, Via Bernardini
   market 2025, Orti di Puglia) are `committed`. Pilot-project pages of BA_001 are images: their
   quotes come from OCR (tesseract, ita). Bari: 2 of 25 `low` rows discarded.

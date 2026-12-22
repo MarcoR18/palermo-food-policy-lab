@@ -131,6 +131,47 @@ def fresh_food_by_quartiere(sec: pd.DataFrame, dist: pd.DataFrame, zone_field: s
     return out.reset_index()
 
 
+def _num(v: Any) -> float | None:
+    return None if v is None or pd.isna(v) else float(v)
+
+
+def compare_themes(rows: list[dict[str, Any]], city: dict[str, Any]
+                   ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """Each quartiere against the city figure on the three themes, side by side.
+
+    "Behind" = worse than Palermo's own figure: more residents beyond 1 km (fresh food,
+    food aid), fewer primary pupils in tempo pieno. It counts themes and builds no weighted
+    score. A comparison is marked unsure when the city figure falls inside the quartiere's
+    fresh-food range, or when leaving out the less precise food-aid sites (for the quartiere
+    and the city alike) turns the result around. A missing value is not counted as behind.
+
+    Returns the new fields per quartiere_id and a summary for the page."""
+    c = {k: _num(city[k]) for k in ("low_access", "share_far_aid", "share_far_aid_strict",
+                                    "share_tempo_pieno")}
+    out = {}
+    for r in rows:
+        v = {k: _num(r[k]) for k in (*c, "low_access_p05", "low_access_p95")}
+        fresh = None if v["low_access"] is None else v["low_access"] > c["low_access"]
+        aid = None if v["share_far_aid"] is None else v["share_far_aid"] > c["share_far_aid"]
+        school = (None if v["share_tempo_pieno"] is None
+                  else v["share_tempo_pieno"] < c["share_tempo_pieno"])
+        out[str(r["quartiere_id"])] = {
+            "behind_fresh": fresh, "behind_aid": aid, "behind_canteens": school,
+            "unsure_fresh": fresh is not None
+            and v["low_access_p05"] <= c["low_access"] <= v["low_access_p95"],
+            "unsure_aid": aid is not None
+            and aid != (v["share_far_aid_strict"] > c["share_far_aid_strict"]),
+            "n_behind": sum(x is True for x in (fresh, aid, school))}
+    pop = {str(r["quartiere_id"]): float(r["pop_total"]) for r in rows}
+    worst = [q for q, x in out.items() if x["n_behind"] == 3]
+    summary = {"n": len(out), "n_all": len(worst),
+               "n_all_unsure": sum(out[q]["unsure_fresh"] or out[q]["unsure_aid"]
+                                   for q in worst),
+               "share_pop_all": sum(pop[q] for q in worst) / sum(pop.values()),
+               "n_none": sum(x["n_behind"] == 0 for x in out.values())}
+    return out, summary
+
+
 def to_geojson(polys: gpd.GeoDataFrame, table: pd.DataFrame, simplify_m: float = 15,
                decimals: int = 5) -> dict[str, Any]:
     """WGS84 GeoJSON of the quartieri with the table columns as properties."""

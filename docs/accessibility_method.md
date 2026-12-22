@@ -8,7 +8,7 @@ Code: `src/pfpl/access.py`. Parameters: `config/access.yaml`. Runner: `scripts/r
 download_osm_food_retail.py  ->  data/raw/osm/palermo_food_retail_osm.gpkg  (outlets + boundary)
 download_walk_network.py     ->  data/raw/osm/palermo_walk_network.graphml  (osmnx "walk", +1.5 km buffer)
 prepare_istat_sections.py    ->  data/processed/sections_population.gpkg, population_by_zone.csv,
-                                  zone_crosswalk.csv (if quartieri polygons are given)
+                                  zone_crosswalk.csv (if districts polygons are given)
 run_accessibility.py         ->  data/processed/access/  (indicators, QA report, maps)
 ```
 
@@ -39,8 +39,8 @@ run_accessibility.py         ->  data/processed/access/  (indicators, QA report,
    The dashboard and README report a different, per-resident figure (decision 41): the share
    of residents whose own walk is above 1 km, with residents spread evenly over the origins
    (street nodes) of their section. The section rule above stays for labelling sections.
-6. **Quartieri.** Population-weighted aggregation through `zone_crosswalk.csv`
-   (`overlap_share` scales the section population when a section straddles two quartieri).
+6. **Districts.** Population-weighted aggregation through `zone_crosswalk.csv`
+   (`overlap_share` scales the section population when a section straddles two districts).
 
 ## Metrics reported in `qa_report.json`
 
@@ -52,7 +52,7 @@ run_accessibility.py         ->  data/processed/access/  (indicators, QA report,
 | `sensitivity_<target>` | share of residents within 300…1500 m | conclusions should not flip between neighbouring thresholds |
 | `share_pop_censored_<target>` | residents beyond the 3 km cutoff | ~0 inside the city; otherwise raise `cutoff_m` |
 | `detour_index` | network / straight-line distance, sample of 200 origins | median ~1.2–1.5 in cities; < 1 would be a bug |
-| `crosswalk.sections_unmatched` | sections not assigned to a quartiere | 0 |
+| `crosswalk.sections_unmatched` | sections not assigned to a district | 0 |
 
 Synthetic tests (`tests/test_access.py`) check the distance engine against hand-computed
 Manhattan distances on a grid, monotonicity of the threshold shares, population conservation in
