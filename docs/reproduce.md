@@ -40,18 +40,18 @@ by the scripts; nothing proprietary is needed.
 ├── schemas/
 │   ├── istat_population_by_zone.schema.json   # Frictionless-style table schema
 │   ├── istat_population_by_zone.template.csv
-│   └── zone_crosswalk.template.csv            # census section -> quartiere / circoscrizione
+│   └── zone_crosswalk.template.csv            # census section -> district / circoscrizione
 ├── scripts/
 │   ├── download_osm_food_retail.py
 │   ├── download_walk_network.py    # osmnx pedestrian graph (boundary + 1.5 km buffer)
-│   ├── prepare_istat_sections.py   # census sections + population, crosswalk to quartieri
+│   ├── prepare_istat_sections.py   # census sections + population, crosswalk to districts
 │   ├── run_accessibility.py        # indicators, food deserts, maps (--demo runs offline)
 │   ├── download_school_data.py     # MIM open data on state schools, Palermo rows
 │   ├── geocode_schools.py          # school addresses -> points (Nominatim)
-│   ├── build_dashboard_data.py     # quartiere tables for the dashboard
+│   ├── build_dashboard_data.py     # district tables for the dashboard
 │   ├── build_dashboard.py          # renders site/index.html from those tables
 │   ├── build_search_index.py       # keyword-search index for the dashboard's document tab
-│   ├── sql_crosscheck.py           # quartiere counts recomputed in DuckDB spatial SQL
+│   ├── sql_crosscheck.py           # district counts recomputed in DuckDB spatial SQL
 │   ├── city_tempo_pieno.py         # tempo pieno share for the five cities (MIM national files)
 │   ├── osm_audit_sample.py         # OSM completeness audit: sample, Excel sheet, map kit
 │   ├── osm_audit_map.py            # serves the audit map locally (OSM tiles need a Referer)
@@ -106,12 +106,12 @@ python scripts/download_walk_network.py
 # ISTAT 2021, Sicilia: unzip into data/raw/istat/R19_21/ (shapefile) and
 # data/raw/istat/Dati_regionali_2021/ (R19_indicatori_2021_sezioni.csv)
 python scripts/prepare_istat_sections.py
-# optional: crosswalk to quartieri polygons instead of ISTAT COM_ASC1 codes
+# optional: crosswalk to districts polygons instead of ISTAT COM_ASC1 codes
 #   --zones data/external/<quartieri>.geojson --zone-id <ID> --zone-name <NAME>
 python scripts/run_accessibility.py
 ```
 
-Outputs in `data/processed/access/`: indicators per census section and per quartiere
+Outputs in `data/processed/access/`: indicators per census section and per district
 (walking distance and time to the nearest food / fresh-food outlet / supermarket, share of
 residents within 300–1500 m, outlets within 1 km, low-access and potential food-desert flags),
 `qa_report.json` (network and snapping checks, threshold sensitivity, detour index) and maps.
@@ -120,21 +120,21 @@ Method, metrics and limits: [`accessibility_method.md`](accessibility_method.md)
 The OSM metadata file reports counts per category and the share of features with `name`
 and `opening_hours`, a first proxy of mapping completeness.
 
-## Dashboard (quartieri)
+## Dashboard (districts)
 
 ```bash
 python scripts/download_school_data.py    # MIM open data on state schools (Palermo rows)
 python scripts/geocode_schools.py         # school addresses -> points (Nominatim, ~7 min)
-python scripts/build_dashboard_data.py    # tables per quartiere (needs the access + Overture steps)
+python scripts/build_dashboard_data.py    # tables per district (needs the access + Overture steps)
 python scripts/build_dashboard.py         # -> site/index.html, published on GitHub Pages
 python -m http.server -d site             # preview at http://localhost:8000
 ```
 
-Quartieri are the 25 ISTAT sub-municipal areas (`COM_ASC2`); census sections nest in them
-exactly. Fresh-food access per quartiere is reported as a range: OSM only (upper bound),
+Districts (quartieri) are the 25 ISTAT sub-municipal areas (`COM_ASC2`); census sections nest in them
+exactly. Fresh-food access per district is reported as a range: OSM only (upper bound),
 OSM plus Overture-only places kept with the precision measured in the manual check
 (central value and 5th–95th percentile), OSM plus all Overture-only places (lower bound).
-School canteens per quartiere (state primary schools, MIM 2024/25): share of pupils in
+School canteens per district (state primary schools, MIM 2024/25): share of pupils in
 full-time schooling (tempo pieno, 40 h/week incl. lunch period) and share in schools
 with a canteen room; 251 of 282 schools located by address (decision 36). Food aid: OSM tags no
 food bank or soup kitchen in Palermo, so the points come from public lists: the Ministry
@@ -142,11 +142,15 @@ of Labour list of sites that distribute EU food aid (February 2024, 212 in the C
 [`config/food_aid_opt_palermo.csv`](../config/food_aid_opt_palermo.csv), located with
 `python scripts/geocode_food_aid.py`) plus canteens named in other public documents
 ([`config/food_aid_points.csv`](../config/food_aid_points.csv)); walking distance to the
-nearest point per quartiere, same network and 1 km rule as fresh food. Settings: [`config/quartieri.yaml`](../config/quartieri.yaml).
+nearest point per district, same network and 1 km rule as fresh food. Settings: [`config/quartieri.yaml`](../config/quartieri.yaml).
+
+All three themes: `build_dashboard.py` compares each district with the city figure on fresh
+food, food aid and tempo pieno and counts the themes on which it is behind (decision 46). It
+uses the tables already built, so no figure is recomputed.
 
 City level: 13 indicators across five MUFPP areas (Governance has no open indicator; the
-page states that no adopted food policy or food council has been found for Palermo), chosen
-by the author from his list of public indicators. Each value, with its
+page states that no adopted food policy or food council has been found for Palermo), taken
+from a list of public indicators. Each value, with its
 source link and the table or page it was read from, is in [`config/city_indicators.csv`](../config/city_indicators.csv). Milano, Torino,
 Roma and Bari are shown only where the same source gives the same figure at the same level
 (9 indicators); two are regional (ISS OKkio, PASSI) and two are this project's own
@@ -169,11 +173,11 @@ python scripts/sql_crosscheck.py --demo   # synthetic city, offline
 python scripts/sql_crosscheck.py          # real data, after build_dashboard_data.py
 ```
 
-The quartiere counts of the dashboard are recomputed in SQL from the same inputs:
-sections dissolved into quartieri ([`quartieri.sql`](../src/pfpl/sql/quartieri.sql)),
-outlets, food-aid points and schools assigned to quartieri with the 100 m snap for schools
+The district counts of the dashboard are recomputed in SQL from the same inputs:
+sections dissolved into districts ([`quartieri.sql`](../src/pfpl/sql/quartieri.sql)),
+outlets, food-aid points and schools assigned to districts with the 100 m snap for schools
 ([`assign_points.sql`](../src/pfpl/sql/assign_points.sql)), population, counts and canteen
-shares per quartiere plus the city row in one `GROUPING SETS` query
+shares per district plus the city row in one `GROUPING SETS` query
 ([`quartiere_table.sql`](../src/pfpl/sql/quartiere_table.sql)). The script compares every
 value with the geopandas functions run on the same inputs and with the published
 `quartieri.csv`. Run of 2026-12-21 on the author's data: 15 columns x 26 rows, 0

@@ -13,7 +13,7 @@ OpenStreetMap data inside. Most records come from Meta, Microsoft, Foursquare an
 providers. The release used is stored in `palermo_places_overture.meta.json`. Raw files are not
 redistributed; only aggregate counts and rates are published.
 
-Alternatives considered (decision of the author, 2026-12-15): Foursquare Open Source Places
+Alternatives considered (2026-12-15): Foursquare Open Source Places
 (Apache 2.0, but a registered account/token or gated Hugging Face access is needed, and part of
 it is already in Overture), both datasets (most coverage, about twice the work), or only the
 manual count (no download, many hours, no city-wide picture).
@@ -32,10 +32,9 @@ manual count (no download, many hours, no city-wide picture).
      `supermarket` label, 618 `grocery_store`). A grocery-type place whose name or brand is a
      supermarket chain (Conad, Lidl, Eurospin, Despar, MD, Decò, Ard, Paghi Poco, ... or
      "supermercato") becomes `full_service_grocery`; `discount_store` is kept only for chains.
-     Alternatives considered: one merged "grocery" group, or no change (author's choice,
-     2026-12-15).
+     Alternatives considered: one merged "grocery" group, or no change (2026-12-15).
    * **Out of scope**, as on the OSM side: sweets, olive oil, spices, pasta shops,
-     specialty/gourmet stores, wine/beer (author's choice, 2026-12-15).
+     specialty/gourmet stores, wine/beer (2026-12-15).
 2. **Matching**: an Overture place matches an OSM outlet of the **same category within 50 m**
    (greedy, closest pairs first, one-to-one); supermarkets and small groceries may match each
    other, since the chain list cannot catch every supermarket. Results are also reported at
@@ -130,7 +129,7 @@ with OSM alone are candidates, not findings.
 
 **Filters on Overture-only places** (`scripts/overture_filter_eval.py`, `config/overture.yaml`;
 same 73 decided places). Every filter is reported and none is picked as "best" on these places
-(author's decision, 2026-12-16, decision 32). `operating_status` adds nothing (the 74 places
+(2026-12-16, decision 32). `operating_status` adds nothing (the 74 places
 marked closed are already dropped; places marked "open", all from BrightQuery, were real 10
 times in 30, those without a status 23 in 43), and source update dates are the same for every
 place in this release.

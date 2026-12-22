@@ -252,3 +252,45 @@ def test_policy_matrix_panel_reads_only_reviewed_cities(tmp_path):
     with pytest.raises(ValueError, match="listed for Torino"):
         d.load_policy_matrix(bad, cfg / "mufpp_indicators.yaml",
                              ROOT / "data" / "raw" / "docs" / "corpus_manifest.csv", ROOT)
+
+
+def test_page_text_matches_the_per_resident_rule():
+    """Decision 41: shares count residents by their own walk, central value = mean of draws."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("bd", ROOT / "scripts" / "build_dashboard.py")
+    bd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bd)
+    meta = {"low_access_m": 1000, "min_population": 20, "draws": 40}
+    aid = {"parcels_precision": {}, "n_parcels_listed": 1, "n_meals": 1, "n_parcels_not_found": 0,
+           "n_parcels_long_street": 0, "max_street_m": 1000}
+    city = {"low_access": 0.05, "low_access_p05": 0.04, "low_access_p95": 0.07,
+            "fresh_per_1000": 0.8, "fresh_per_1000_osm_only": 0.5}
+    text = " ".join(bd.limits(meta, None) + bd.aid_limits(aid, meta)
+                    + [r["indicator"] for r in bd.city_level([], city)])
+    template = (ROOT / "src" / "pfpl" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert text.count("per resident") >= 2
+    for old in ("an average walk", "not classified", "median over the draws"):
+        assert old not in text and old not in template
+
+
+def test_compare_themes_counts_and_marks_uncertain():
+    city = {"low_access": 0.05, "share_far_aid": 0.11, "share_far_aid_strict": 0.16,
+            "share_tempo_pieno": 0.06}
+
+    def row(qid, low, p05, p95, aid, strict, tp, pop=100):
+        return {"quartiere_id": qid, "low_access": low, "low_access_p05": p05,
+                "low_access_p95": p95, "share_far_aid": aid, "share_far_aid_strict": strict,
+                "share_tempo_pieno": tp, "pop_total": pop}
+
+    rows = [row("A", 0.20, 0.10, 0.30, 0.30, 0.40, 0.0),              # behind on all, clear
+            row("B", 0.07, 0.03, 0.12, 0.12, 0.13, 0.0, 200),         # behind on all, unsure
+            row("C", 0.05, 0.06, 0.07, 0.11, 0.16, 0.06),             # equal is not behind
+            row("D", 0.01, 0.0, 0.02, 0.01, 0.01, float("nan"), 600)]  # no school data
+    q, s = dashboard.compare_themes(rows, city)
+    assert [q[k]["n_behind"] for k in "ABCD"] == [3, 3, 0, 0]
+    assert not q["A"]["unsure_fresh"] and not q["A"]["unsure_aid"]
+    assert q["B"]["unsure_fresh"] and q["B"]["unsure_aid"]
+    assert q["D"]["behind_canteens"] is None
+    assert s == {"n": 4, "n_all": 2, "n_all_unsure": 1, "n_none": 2,
+                 "share_pop_all": pytest.approx(0.3)}

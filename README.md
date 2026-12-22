@@ -10,7 +10,7 @@ lunches or food aid, and the policy documents of four other Italian cities, read
 tool whose output was checked by hand, show what those cities have committed to on the same
 themes.
 
-Tools: Python (pandas, GeoPandas, NetworkX), SQL (DuckDB spatial, cross-check of the quartiere
+Tools: Python (pandas, GeoPandas, NetworkX), SQL (DuckDB spatial, cross-check of the district
 counts), OpenStreetMap and Overture Maps data, ISTAT census data, a retrieval-augmented
 question-answering tool (RAG) with a local LLM, a static Leaflet dashboard, pytest and GitHub
 Actions.
@@ -20,7 +20,7 @@ The project has two layers, joined on the six areas of the
 international pact on urban food policy; Palermo is one of its cities:
 
 1. **Palermo, measured.** Open data (OpenStreetMap, Overture Maps, ISTAT, ministry files)
-   per quartiere (Palermo's 25 districts) and for the whole city:
+   per district (Palermo's 25 *quartieri*) and for the whole city:
    [dashboard](https://marcor18.github.io/palermo-food-policy-lab/).
 2. **The other four cities, read.** 138 policy measures extracted with AI from the cities' public
    food-policy documents, each with its quote and PDF page, checked row by row by the author,
@@ -41,8 +41,12 @@ Only open data and public documents. Data date: dashboard and matrix 2026-12-21.
   residents in low-income families (others 18.3–22.9%).
 - Most residents can walk to fresh food: 5.4% walk more than 1 km to the nearest shop, but 37%
   in Boccadifalco, on the edge of the city.
+- The gaps overlap: 8 of 25 districts, with 30% of the residents, are behind Palermo's own figure
+  on fresh food, food aid and *tempo pieno* together (in two of them, Borgo Nuovo and Cruillas,
+  the fresh-food comparison is uncertain). It is a count of themes, not a score:
+  [table and map](https://marcor18.github.io/palermo-food-policy-lab/#all).
 
-[![Dashboard: share of residents with low walking access to fresh food per quartiere](docs/img/dashboard-v2.png)](https://marcor18.github.io/palermo-food-policy-lab/)
+[![Dashboard: share of residents with low walking access to fresh food per district](docs/img/dashboard-v2.png)](https://marcor18.github.io/palermo-food-policy-lab/)
 
 ## Findings
 
@@ -53,8 +57,8 @@ year): what a document says or commits to, not proof that it was carried out.
 
 | theme | Palermo | what the other cities' documents say |
 |---|---|---|
-| Fresh-food access | 5.4% of 635,439 residents (range 4.1–7.0%) walk more than 1 km on the street network to the nearest supermarket, greengrocer, butcher, fishmonger or market. Worst quartiere: Boccadifalco, 37% (17–88%). With OSM alone the city figure would be 13.5% | Milano (2015 guidelines): aims for food within walking distance in every quartiere, with several sales channels ([MI_002 p.8][mi8]). Torino (2023 guide): lists 32 daily neighbourhood markets with space for direct sales ([TO_001 p.5][to5]). Roma (2023 act): aims to link the wholesale food centre, markets and shops ([RM_002 p.14][rm14]) |
-| School canteens | 5.9% of state primary pupils (1,583 of 26,772) have *tempo pieno*. Milano 96.8%, Roma 88.9%, Torino 87.7%, Bari 26.4% (same Ministry file). 0% in 16 of 25 quartieri | Milano (2015 guidelines): about 85,000 meals a day through the city's catering company ([MI_002 p.8][mi8]). Torino (2023 guide): about 43,000 school-meal users in 2022/23 ([TO_001 p.7][to7]). Bari (2025 draft): proposes going back to 100% organic in the next canteen tender ([BA_001 p.30][ba30]) |
+| Fresh-food access | 5.4% of 635,439 residents (range 4.1–7.0%) walk more than 1 km on the street network to the nearest supermarket, greengrocer, butcher, fishmonger or market. Worst district: Boccadifalco, 37% (17–88%). With OSM alone the city figure would be 13.5% | Milano (2015 guidelines): aims for food within walking distance in every district, with several sales channels ([MI_002 p.8][mi8]). Torino (2023 guide): lists 32 daily neighbourhood markets with space for direct sales ([TO_001 p.5][to5]). Roma (2023 act): aims to link the wholesale food centre, markets and shops ([RM_002 p.14][rm14]) |
+| School canteens | 5.9% of state primary pupils (1,583 of 26,772) have *tempo pieno*. Milano 96.8%, Roma 88.9%, Torino 87.7%, Bari 26.4% (same Ministry file). 0% in 16 of 25 districts | Milano (2015 guidelines): about 85,000 meals a day through the city's catering company ([MI_002 p.8][mi8]). Torino (2023 guide): about 43,000 school-meal users in 2022/23 ([TO_001 p.7][to7]). Bari (2025 draft): proposes going back to 100% organic in the next canteen tender ([BA_001 p.30][ba30]) |
 | Food aid | 212 sites distribute EU food aid, 33.6 per 100,000 residents, the most of the five cities (Torino 20.7, Milano 11.2). Yet 11.1% of residents walk more than 1 km to the nearest one; Boccadifalco 89% | Torino (2023 guide): 17 local hubs of the "Torino Solidale" network ([TO_001 p.6][to6]); (2016 council act) charity canteens coordinated so that at least one is open every day ([TO_002 p.8][to2p8]). Milano (2015 guidelines): aims at social cards and shopping vouchers for healthy food ([MI_002 p.8][mi8]) |
 | Waste | Separate collection 22.4% of municipal waste (other four: 48.7–64.1%); organic waste collected 43.6 kg per resident (71.6–105.4). | Torino (2016 council act): unserved school-canteen bread and fruit go to charities ([TO_002 p.7][to2p7]). Roma (2023 act): aims to promote agreements between schools and volunteer groups to donate uneaten food ([RM_002 p.16][rm16]) |
 | Governance | Palermo is listed among the MUFPP cities ([MUFPP city map][mufpp-pa]), but no adopted municipal food policy or food council was found on the Comune's website (search of 2026-12-21 for "food policy", "politica/politiche del cibo", "consiglio del cibo"); the closest instrument found is the national "Reddito alimentare" pilot, run with third-sector partners ([Comune di Palermo][pa-ra]). Council resolutions were not searched one by one | Milano (2015): food policy guidelines approved by the city council ([MI_002 p.2][mi2]). Roma (2023): Food Council set up by the city assembly ([RM_002][rm2]). Bari: participatory food plan, still a draft (2025, [BA_001][ba1]) |
@@ -100,7 +104,7 @@ each:
 - Fresh-food access is shown as a range, not one number: OSM misses about half of the shops,
   and Overture fills the gap only in part (45% of the places found only in Overture were real
   shops in a manual check of 20 census sections). Each resident counts by their own walk, and
-  quartiere values add up to the city value. Decisions 31, 34, 41.
+  district values add up to the city value. Decisions 31, 34, 41.
 - Cities are compared only where the same source gives the same figure at the same level;
   regional figures are labelled as such.
 - Bari's rows are kept but marked as draft: Bari has no adopted municipal food policy yet.
@@ -117,13 +121,13 @@ each:
   high than too low.
 - School data cover state schools only (Ministry of Education 2024/25); 89% of primary pupils
   (23,810 of 26,772) are in schools located on the map and 85% (22,698) in schools assigned to a
-  quartiere (inside one or within 100 m of its edge); 8 schools placed 1–5 km outside the city,
+  district (inside one or within 100 m of its edge); 8 schools placed 1–5 km outside the city,
   most likely on a street of the same name elsewhere, count only in the city figure, like the
   schools not located. *Tempo pieno* is a proxy for school meals,
   not a count of meals served.
 - Food-aid points are sites, not people helped; 27 of the 212 sites could not be located.
 - Walking distance ignores prices, opening hours, cars and delivery. Residents are spread
-  evenly over the streets of their census section, not placed by building. Quartiere averages
+  evenly over the streets of their census section, not placed by building. District averages
   hide small pockets of low access.
 - Comparisons between cities show different levels of government at work: *tempo pieno* depends
   on State teacher posts as well as municipal canteens, and waste collection on regional

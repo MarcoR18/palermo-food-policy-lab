@@ -16,6 +16,8 @@
           --rule: #333333; --accent: #6aabf1; --nodata: #383838; --sel: #f0f0f0; }
 }
 * { box-sizing: border-box; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
        background: var(--bg); color: var(--text); }
 header, main, footer { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
@@ -24,7 +26,7 @@ h1 { font-size: 24px; margin: 0 0 4px; font-weight: 650; }
 h2 { font-size: 17px; margin: 28px 0 8px; }
 .sub { color: var(--text-2); margin: 0 0 16px; max-width: 70ch; }
 nav { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--rule); }
-nav button { font: inherit; background: none; border: 0; padding: 8px 12px; color: var(--text-2);
+nav button { font: inherit; background: none; border: 0; padding: 8px 10px; color: var(--text-2);
              border-bottom: 2px solid transparent; cursor: pointer; }
 nav button.on { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 nav button:disabled { cursor: default; opacity: .7; }
@@ -66,7 +68,21 @@ select { font: inherit; padding: 4px 8px; background: var(--bg); color: var(--te
 table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--rule); text-align: right; }
 th:first-child, td:first-child { text-align: left; }
-th { color: var(--text-2); font-weight: 600; cursor: pointer; }
+th { color: var(--text-2); font-weight: 600; }
+th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+th[aria-sort] button { color: var(--text); text-decoration: underline; }
+.cmp { font-size: 12.5px; }
+.cmp th, .cmp td { padding: 4px 6px; vertical-align: top; }
+.grid > div { min-width: 0; }
+@media (max-width: 480px) { .cmp { font-size: 12px; } .cmp th, .cmp td { padding: 4px 3px 4px 5px; } .cmp td small { font-size: 10px; } }
+.cmp td small { display: block; color: var(--text-2); font-size: 11px; }
+.cmp td.behind { background: var(--surface); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+.cmp td.behind small { font-weight: 400; }
+.cmp th.grp { text-align: left; padding-top: 14px; color: var(--text); }
+.cmp tbody th { text-align: left; font-weight: 400; color: var(--text); }
+.cmp tr.sel th button { font-weight: 700; text-decoration: underline; }
+.cmp th button { text-align: left; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 details { margin: 12px 0; }
 summary { cursor: pointer; color: var(--accent); }
 ul.limits li { margin-bottom: 4px; }
@@ -128,7 +144,7 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 <body>
 <header>
   <h1>Gaps in Palermo's food system</h1>
-  <p class="sub">Indicators from open data for Palermo's 25 quartieri and the whole city, part of the
+  <p class="sub">Indicators from open data for Palermo's 25 districts (quartieri) and the whole city, part of the
     <a href="https://github.com/MarcoR18/palermo-food-policy-lab">Palermo Food Policy Lab</a>.
     The tab "City level, 6 MUFPP areas" puts Palermo's figures next to what Milano, Torino,
     Roma and Bari have done on the same themes, with quotes from their policy documents.</p>
@@ -147,17 +163,17 @@ footer { color: var(--text-2); font-size: 12px; padding: 28px 20px 40px; }
 
   <div class="grid">
     <div>
-      <div id="map" role="img" aria-label="Map of Palermo quartieri coloured by the selected indicator"></div>
+      <div id="map" role="region" aria-label="Map of Palermo districts coloured by the selected indicator"></div>
       <div class="legend" id="legend"></div>
     </div>
     <div>
-      <div id="detail"><p class="note">Hover or click a quartiere on the map or in the list.</p></div>
+      <div id="detail"><p class="note">Hover or click a district on the map or in the list.</p></div>
       <div class="bars" id="bars"></div>
     </div>
   </div>
 
   <details>
-    <summary>Table view (all quartieri)</summary>
+    <summary>Table view (all districts)</summary>
     <div style="overflow-x:auto"><table id="tbl"></table></div>
   </details>
 
@@ -227,6 +243,8 @@ const dark = matchMedia("(prefers-color-scheme: dark)").matches;
 // one-hue blue ramp, darker = worse access; dark mode runs the other way (low recedes)
 const RAMP = dark ? ["#0f4a96", "#2370cd", "#519ced", "#84b9f3", "#cce3fd"]
                   : ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"];
+// "worse" end of the ramp, for the notes under the indicator
+const WORSE = dark ? "Lighter" : "Darker";
 const pct = v => v == null || isNaN(v) ? "n/a" : (100 * v).toFixed(1).replace(/\.0$/, "") + "%";
 const num = (v, d = 0) => v == null || isNaN(v) ? "n/a" : v.toLocaleString("en-GB", {maximumFractionDigits: d, minimumFractionDigits: d});
 
@@ -242,19 +260,19 @@ const IND = {
     label: "Average walk to the nearest fresh-food shop",
     fmt: v => num(v) + " m", breaks: [250, 400, 550, 700], worseHigh: true,
     classes: ["< 250 m", "250-400 m", "400-550 m", "550-700 m", "700 m or more"],
-    note: "Population-weighted walking distance on the street network (median over the draws)."
+    note: "Population-weighted walking distance on the street network (mean of the draws)."
   },
   fresh_per_1000: {
     label: "Fresh-food shops per 1,000 residents",
     fmt: v => num(v, 2), breaks: [1.2, 0.9, 0.6, 0.4], worseHigh: false,
     classes: ["1.2 or more", "0.9-1.2", "0.6-0.9", "0.4-0.6", "< 0.4"],
-    note: "OSM shops plus Overture-only shops weighted by their measured precision. Darker = fewer shops."
+    note: `OSM shops plus Overture-only shops weighted by their measured precision. ${WORSE} = fewer shops.`
   },
   share_tempo_pieno: {
     label: "Primary pupils in full-time schooling (tempo pieno, 40 h/week incl. lunch period)",
     fmt: pct, breaks: [0.20, 0.10, 0.05, 0.01], worseHigh: false,
     classes: ["20% or more", "10-20%", "5-10%", "1-5%", "< 1%"],
-    note: "State primary schools located in the quartiere, school year 2024/25. Darker = fewer pupils in tempo pieno."
+    note: `State primary schools located in the district, school year 2024/25. ${WORSE} = fewer pupils in tempo pieno.`
   },
   share_pupils_canteen_space: {
     label: "Primary pupils in schools with a canteen room",
@@ -280,6 +298,12 @@ const IND = {
     fmt: v => num(v, 1), breaks: [5, 3.5, 2, 1], worseHigh: false,
     classes: ["5 or more", "3.5-5", "2-3.5", "1-2", "< 1"],
     note: "Listed sites per 10,000 residents (census 2021). It counts sites, not people helped or food handed out."
+  },
+  n_behind: {
+    label: "Themes on which the district is behind the city figure",
+    fmt: v => `${v} of 3`, breaks: [1, 2, 3], ramp: [0, 1, 3, 4], worseHigh: true,
+    classes: ["none", "1 theme", "2 themes", "all 3 themes"],
+    note: `Fresh food, food aid and tempo pieno, each compared with Palermo's own figure. ${WORSE} = behind on more themes. A count, not a score.`
   }
 };
 const rampOf = s => (s.ramp || [0, 1, 2, 3, 4]).map(i => RAMP[i]);
@@ -344,8 +368,29 @@ const THEMES = {
       ["share_far_aid_strict", "up to", pct],
       ["dist_aid_m", "Walk (m)", v => num(v)], ["n_aid_parcels", "EU aid sites", v => num(v)],
       ["n_aid_meals", "Other points", v => num(v)], ["aid_per_10k", "Per 10,000", v => num(v, 1)]]
+  },
+  all: {
+    tab: "All three themes", inds: ["n_behind"], compare: true,
+    kpis: () => {
+      const m = meta.compare;
+      return [[`${m.n_all} of ${m.n}`, "districts are behind the city figure on all three themes: fresh food, food aid, tempo pieno",
+          m.n_all_unsure ? `In ${m.n_all_unsure} of them one comparison is uncertain ("?" in the table).` : ""],
+        [pct(m.share_pop_all), "of residents live in those districts"],
+        [`${m.n_none} of ${m.n}`, "districts are behind on none of the three"]];
+    },
+    detail: p => COMPARE.map(([k, title, , value, sub]) =>
+      [title, `${value(p)} (${sub(p)})${p["behind_" + k] ? ": behind the city" : ""}${p["unsure_" + k] ? ", uncertain" : ""}`]),
+    table: [["pop_total", "Residents", v => num(v)], ["n_behind", "Themes behind", v => num(v)],
+      ["low_access", "Fresh food > 1 km", pct], ["low_access_p05", "range low", pct], ["low_access_p95", "range high", pct],
+      ["share_far_aid", "Food aid > 1 km", pct], ["share_far_aid_strict", "up to", pct],
+      ["share_tempo_pieno", "Tempo pieno", pct], ["n_primary_schools", "Primary schools", v => num(v)]]
   }
 };
+// columns of the three-theme table: key, title, column header, value, line under the value
+const COMPARE = [
+  ["fresh", "Residents beyond 1 km from fresh food", "Fresh food > 1 km", p => pct(p.low_access), p => `${pct(p.low_access_p05)}-${pct(p.low_access_p95)}`],
+  ["aid", "Residents beyond 1 km from food aid", "Food aid > 1 km", p => pct(p.share_far_aid), p => `up to ${pct(p.share_far_aid_strict)}`],
+  ["canteens", "Primary pupils in tempo pieno", "Tempo pieno", p => pct(p.share_tempo_pieno), p => `${num(p.n_primary_schools)} school${p.n_primary_schools === 1 ? "" : "s"}`]];
 const PLANNED = DATA.meta.city_level ? [] : ["City level, 6 MUFPP areas"];
 
 const feats = DATA.geojson.features;
@@ -366,23 +411,33 @@ const color = (key, v) => { const c = cls(key, v); return c < 0 ? (dark ? "#3838
 
 // tabs
 const tabs = document.getElementById("tabs");
+const on = k => k === theme ? 'class="on" aria-current="true"' : "";
 function drawTabs() {
   tabs.innerHTML = Object.entries(THEMES).map(([k, t]) => avail.includes(k)
-      ? `<button data-k="${k}" class="${k === theme ? "on" : ""}">${t.tab}</button>`
+      ? `<button data-k="${k}" ${on(k)}>${t.tab}</button>`
       : `<button disabled>${t.tab} <small>(in preparation)</small></button>`).join("") +
-    (meta.city_level ? `<button data-k="city" class="${theme === "city" ? "on" : ""}">City level, 6 MUFPP areas</button>` : "") +
+    (meta.city_level ? `<button data-k="city" ${on("city")}>City level, 6 MUFPP areas</button>` : "") +
     PLANNED.map(t => `<button disabled>${t} <small>(in preparation)</small></button>`).join("") +
-    `<button data-k="search" class="${theme === "search" ? "on" : ""}">Search the policy documents</button>`;
-  tabs.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => {
-    theme = b.dataset.k; drawTabs();
-    const isCity = theme === "city", isSearch = theme === "search";
-    document.getElementById("mappanel").hidden = isCity || isSearch;
-    document.getElementById("citypanel").hidden = !isCity;
-    document.getElementById("searchpanel").hidden = !isSearch;
-    if (isCity) { drawCity(); return; }
-    if (isSearch) { openSearch(); return; }
-    cur = THEMES[theme].inds[0]; drawTheme(); map.invalidateSize(); });
+    `<button data-k="search" ${on("search")}>Search the policy documents</button>`;
+  tabs.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => { location.hash = b.dataset.k; });
 }
+// Each tab has its own address (#fresh, #canteens, #aid, #all, #city, #search): it can be linked,
+// and the browser's Back button returns to the previous tab.
+function openTab(k) {
+  const known = [...avail, ...(meta.city_level ? ["city"] : []), "search"];
+  theme = known.includes(k) ? k : avail[0];
+  const focused = tabs.contains(document.activeElement);
+  drawTabs();
+  if (focused) tabs.querySelector(".on").focus();
+  const isCity = theme === "city", isSearch = theme === "search";
+  document.getElementById("mappanel").hidden = isCity || isSearch;
+  document.getElementById("citypanel").hidden = !isCity;
+  document.getElementById("searchpanel").hidden = !isSearch;
+  if (isCity) { drawCity(); return; }
+  if (isSearch) { openSearch(); return; }
+  cur = THEMES[theme].inds[0]; drawTheme(); map.invalidateSize();
+}
+window.addEventListener("hashchange", () => openTab(location.hash.slice(1)));
 
 const sel = document.getElementById("ind");
 sel.onchange = () => { cur = sel.value; redraw(); };
@@ -451,6 +506,7 @@ function legend() {
 }
 
 function bars() {
+  if (THEMES[theme].compare) { compareTable(); return; }
   const s = IND[cur];
   const all = feats.map(f => f.properties);
   const rows = all.filter(p => ok(p[cur])).sort((a, b) => s.worseHigh ? b[cur] - a[cur] : a[cur] - b[cur])
@@ -460,20 +516,47 @@ function bars() {
   document.getElementById("bars").innerHTML = cityLine + rows.map(p => {
     const v = ok(p[cur]) ? p[cur] : 0;
     const band = s.band ? `<div class="band" style="left:${100 * p[s.band[0]] / max}%;width:${100 * (p[s.band[1]] - p[s.band[0]]) / max}%"></div>` : "";
-    return `<div class="bar${p.quartiere_id === selected ? " sel" : ""}" data-id="${p.quartiere_id}" title="${p.quartiere_name}">
+    return `<div class="bar${p.quartiere_id === selected ? " sel" : ""}" data-id="${p.quartiere_id}" title="${p.quartiere_name}" role="button" tabindex="0" aria-pressed="${p.quartiere_id === selected}">
       <span class="name">${p.quartiere_name}</span>
       <div class="track"><div class="fill" style="width:${Math.max(100 * v / max, v > 0 ? 0.6 : 0)}%"></div>${band}</div>
       <span class="val">${ok(p[cur]) ? s.fmt(p[cur]) : "no data"}</span></div>`;
   }).join("");
   document.querySelectorAll(".bar").forEach(b => {
     b.onclick = () => select(b.dataset.id);
-    b.onmouseenter = () => show(byId(b.dataset.id));
+    b.onmouseenter = b.onfocus = () => show(byId(b.dataset.id));
+    b.onkeydown = e => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault(); select(b.dataset.id);          // redraws the list: put the focus back
+      document.querySelector(`.bar[data-id="${b.dataset.id}"]`).focus();
+    };
+  });
+}
+
+// three-theme table: districts grouped by the number of themes on which they are behind
+function compareTable() {
+  const box = document.getElementById("bars"), all = feats.map(f => f.properties);
+  const cells = p => COMPARE.map(([k, , , value, sub]) =>
+    `<td class="${p["behind_" + k] ? "behind" : ""}">${value(p)}${p["unsure_" + k] ? '<span title="uncertain comparison"> ?</span><span class="vh"> uncertain</span>' : ""}` +
+    `${p["behind_" + k] ? '<span class="vh"> behind the city</span>' : ""}<small>${sub(p)}</small></td>`).join("");
+  const group = n => {
+    const rows = all.filter(p => p.n_behind === n).sort((a, b) => b.low_access - a.low_access || b.share_far_aid - a.share_far_aid);
+    return rows.length ? `<tr><th class="grp" scope="rowgroup" colspan="4">${["Behind on none", "Behind on 1 theme", "Behind on 2 themes", "Behind on all 3 themes"][n]} (${rows.length})</th></tr>` +
+      rows.map(p => `<tr data-id="${p.quartiere_id}" class="${p.quartiere_id === selected ? "sel" : ""}">
+        <th scope="row"><button type="button" aria-pressed="${p.quartiere_id === selected}">${p.quartiere_name}</button></th>${cells(p)}</tr>`).join("") : "";
+  };
+  box.innerHTML = `<p class="note" style="margin:4px 0 6px">Share of residents who walk more than 1 km to fresh food and to a food-aid point; share of state primary pupils in tempo pieno. Marked cells = behind the city figure. ? = uncertain comparison.</p>
+    <table class="cmp"><thead><tr><th scope="col">District</th>${COMPARE.map(c => `<th scope="col">${c[2]}</th>`).join("")}</tr></thead>
+    <tbody><tr><th scope="row"><b>Palermo (city)</b></th>${cells(city)}</tr>${[3, 2, 1, 0].map(group).join("")}</tbody></table>`;
+  box.querySelectorAll("tr[data-id]").forEach(tr => {
+    const id = tr.dataset.id, b = tr.querySelector("button");
+    tr.onmouseenter = b.onfocus = () => show(byId(id));
+    b.onclick = () => { select(id); box.querySelector(`tr[data-id="${id}"] button`).focus(); };
   });
 }
 
 let sortKey = null, desc = true;
 function table() {
-  const cols = [["quartiere_name", "Quartiere", v => v]].concat(THEMES[theme].table);
+  const cols = [["quartiere_name", "District", v => v]].concat(THEMES[theme].table);
   const t = document.getElementById("tbl");
   const key = sortKey || THEMES[theme].inds[0];
   const val = x => ok(x) ? x : -Infinity;
@@ -482,10 +565,12 @@ function table() {
     return (typeof x === "string" ? x.localeCompare(y) : val(x) - val(y)) * (desc ? -1 : 1);
   });
   rows.push(Object.assign({}, city, {quartiere_name: "Palermo (city)"}));
-  t.innerHTML = "<thead><tr>" + cols.map(c => `<th data-k="${c[0]}">${c[1]}</th>`).join("") +
+  t.innerHTML = "<thead><tr>" + cols.map(c => `<th scope="col"${c[0] === key ? ` aria-sort="${desc ? "descending" : "ascending"}"` : ""}><button type="button" data-k="${c[0]}">${c[1]}</button></th>`).join("") +
     "</tr></thead><tbody>" + rows.map(r => "<tr>" + cols.map(c => `<td>${ok(r[c[0]]) ? c[2](r[c[0]]) : "n/a"}</td>`).join("") + "</tr>").join("") + "</tbody>";
-  t.querySelectorAll("th").forEach(th => th.onclick = () => {
-    desc = sortKey === th.dataset.k ? !desc : true; sortKey = th.dataset.k; table(); });
+  t.querySelectorAll("th button").forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    desc = key === k ? !desc : true; sortKey = k; table();
+    t.querySelector(`th button[data-k="${k}"]`).focus(); });
 }
 
 function redraw() { layer.setStyle(style); legend(); bars(); }
@@ -495,10 +580,11 @@ function drawTheme() {
   document.getElementById("kpis").innerHTML = T.kpis(city)
     .map(([v, l, n]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${n ? `<p class="note">${n}</p>` : ""}</div>`).join("");
   sel.innerHTML = T.inds.map(k => `<option value="${k}">${IND[k].label}</option>`).join("");
-  sel.value = cur; sortKey = null;
+  sel.value = cur; sortKey = null; desc = true;
+  sel.hidden = document.querySelector("label[for=ind]").hidden = T.inds.length < 2;
   const lim = Array.isArray(meta.limits) ? meta.limits : (meta.limits || {})[theme] || [];
   document.getElementById("limits").innerHTML = lim.map(x => `<li>${x}</li>`).join("");
-  document.getElementById("detail").innerHTML = '<p class="note">Hover or click a quartiere on the map or in the list.</p>';
+  document.getElementById("detail").innerHTML = '<p class="note">Hover or click a district on the map or in the list.</p>';
   if (selected) show(byId(selected));
   redraw(); table();
 }
@@ -551,7 +637,7 @@ function drawCity() {
           <span class="val">${fmtv(v.value, r.unit, d)}</span></div>`; }).join("") : "";
       const better = r.better ? ` &middot; ${r.better === "higher" ? "higher" : "lower"} is better` : "";
       const unit = r.unit.startsWith("%") ? (r.unit === "%" ? "" : r.unit.slice(1).trim()) : r.unit;
-      const src = r.source_url.startsWith("#") ? h(r.source_title)
+      const src = r.source_url.startsWith("#") ? `<a href="${h(r.source_url)}">${h(r.source_title)}</a>`
         : `<a href="${h(r.source_url)}" target="_blank" rel="noopener">${h(r.source_title)}</a>`;
       return `<div class="card"><h3>${h(r.indicator)}</h3>
         <div class="meta">${h(r.year)} &middot; ${h(r.level === "region" ? "region" : "comune")}${better}<span class="badge">${COMP[r.comparability]}</span></div>
@@ -648,7 +734,7 @@ function runSearch() {
   }).join("");
 }
 
-drawTabs(); drawTheme();
+openTab(location.hash.slice(1));
 </script>
 </body>
 </html>

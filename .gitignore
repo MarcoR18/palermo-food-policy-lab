@@ -9,3 +9,6 @@ __pycache__/
 .ipynb_checkpoints/
 .pytest_cache/
 .env
+# osmnx download cache, local git worktrees
+/cache/
+/.claude/worktrees/

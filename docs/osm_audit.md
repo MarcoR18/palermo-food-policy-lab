@@ -1,6 +1,6 @@
 # OSM completeness audit: method, metrics, limits
 
-**Status: designed and coded, not run.** The author replaced the full count with the automatic
+**Status: designed and coded, not run.** The full count was replaced by the automatic
 comparison against Overture Maps and a manual check of 20 of these 38 sections, limited to the
 places Overture has and OSM lacks (decision 27, results in
 [`overture_compare.md`](overture_compare.md)). The scripts below still work if someone wants
